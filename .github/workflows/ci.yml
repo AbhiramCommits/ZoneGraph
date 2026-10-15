@@ -1,0 +1,8 @@
+# Placeholder workflow. The full CI matrix is added in a later step.
+name: ci
+on: [push, pull_request]
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "CI configured in a later step"
