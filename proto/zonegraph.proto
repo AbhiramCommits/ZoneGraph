@@ -106,3 +106,43 @@ service ZoneService {
   rpc UpsertNoFlyZone(UpsertNoFlyZoneRequest) returns (UpsertNoFlyZoneResponse);
   rpc ListNoFlyZones(ListNoFlyZonesRequest) returns (ListNoFlyZonesResponse);
 }
+
+// ---------------------------------------------------------------------------
+// Topology
+// ---------------------------------------------------------------------------
+
+message Path {
+  repeated string zone_ids = 1;
+  double total_distance_m = 2;
+  int32 charge_stops = 3;
+}
+
+message GetPathRequest {
+  string from_zone_id = 1;
+  string to_zone_id = 2;
+  // When set, routing becomes range-aware and charge stops are counted.
+  optional double vehicle_range_m = 3;
+}
+
+message GetPathResponse {
+  Path path = 1;
+}
+
+message GetTopologySummaryRequest {}
+
+message GetTopologySummaryResponse {
+  int64 zone_count = 1;
+  int64 active_zone_count = 2;
+  int64 edge_count = 3;
+  int64 component_count = 4;
+  int64 no_fly_polygon_count = 5;
+  double average_degree = 6;
+  double max_range_m = 7;
+  double reserve_margin_m = 8;
+}
+
+service TopologyService {
+  rpc GetPath(GetPathRequest) returns (GetPathResponse);
+  rpc GetTopologySummary(GetTopologySummaryRequest)
+      returns (GetTopologySummaryResponse);
+}

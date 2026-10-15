@@ -12,7 +12,12 @@ namespace {
 constexpr double kEarthRadiusM = 6371000.0;
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kDegToRad = kPi / 180.0;
-constexpr double kMetersPerDegreeLat = 111320.0;
+// Metres per degree of latitude on the same sphere HaversineMeters uses
+// (R * pi / 180), so the two stay consistent.
+constexpr double kMetersPerDegreeLat = kEarthRadiusM * kPi / 180.0;
+// Small safety margin so the bounding box never excludes a point that is
+// exactly at the requested radius.
+constexpr double kBoxMargin = 1.001;
 
 double Cross(LatLon o, LatLon a, LatLon b) {
   // 2-D cross product in (lon, lat) space.
@@ -90,11 +95,12 @@ BoundingBox BoundsOfSegment(LatLon a, LatLon b) {
 }
 
 BoundingBox BoundingBoxAround(LatLon center, double radius_m) {
-  const double dlat = radius_m / kMetersPerDegreeLat;
+  const double scaled = kBoxMargin * radius_m;
+  const double dlat = scaled / kMetersPerDegreeLat;
   const double cos_lat = std::cos(center.lat * kDegToRad);
   // Guard against division by zero near the poles.
   const double lon_scale = std::max(1e-6, std::fabs(cos_lat));
-  const double dlon = radius_m / (kMetersPerDegreeLat * lon_scale);
+  const double dlon = scaled / (kMetersPerDegreeLat * lon_scale);
   BoundingBox box;
   box.min_lat = std::max(-90.0, center.lat - dlat);
   box.max_lat = std::min(90.0, center.lat + dlat);

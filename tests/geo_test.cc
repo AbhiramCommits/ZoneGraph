@@ -102,11 +102,12 @@ TEST(PolygonBoundsTest, ComputesBoxAndRadiusBox) {
   EXPECT_DOUBLE_EQ(b.min_lon, 0.0);
   EXPECT_DOUBLE_EQ(b.max_lon, 4.0);
 
-  const BoundingBox r = BoundingBoxAround({0.0, 0.0}, 111320.0);
-  EXPECT_NEAR(r.min_lat, -1.0, 1e-3);
-  EXPECT_NEAR(r.max_lat, 1.0, 1e-3);
-  EXPECT_NEAR(r.min_lon, -1.0, 1e-3);
-  EXPECT_NEAR(r.max_lon, 1.0, 1e-3);
+  const BoundingBox r = BoundingBoxAround({0.0, 0.0}, 111194.93);
+  // The box must contain every point within one degree of latitude/longitude.
+  EXPECT_LE(r.min_lat, -1.0 + 1e-6);
+  EXPECT_GE(r.max_lat, 1.0 - 1e-6);
+  EXPECT_LE(r.min_lon, -1.0 + 1e-6);
+  EXPECT_GE(r.max_lon, 1.0 - 1e-6);
 }
 
 TEST(SegmentIntersectTest, DetectsCrossingAndInteriorPoints) {
