@@ -195,12 +195,16 @@ TEST(TopologyTest, VehicleRangeRequiresChargeStops) {
   auto no_stop = graph.FeasiblePathWithCharging("P0", "D0", 8000.0);
   ASSERT_TRUE(no_stop.ok()) << no_stop.status().ToString();
   EXPECT_EQ(no_stop->charge_stops, 0);
+  EXPECT_TRUE(no_stop->charge_zone_ids.empty());
   EXPECT_NEAR(no_stop->total_distance_m, 7500.0, 5.0);
 
   // 5000 m of range must refill exactly once.
   auto one_stop = graph.FeasiblePathWithCharging("P0", "D0", 5000.0);
   ASSERT_TRUE(one_stop.ok()) << one_stop.status().ToString();
   EXPECT_EQ(one_stop->charge_stops, 1);
+  ASSERT_EQ(one_stop->charge_zone_ids.size(), 1u);
+  EXPECT_TRUE(one_stop->charge_zone_ids.front() == "C1" ||
+              one_stop->charge_zone_ids.front() == "C2");
   const std::vector<std::string> expected = {"P0", "C1", "C2", "D0"};
   EXPECT_EQ(one_stop->zone_ids, expected);
   EXPECT_NEAR(one_stop->total_distance_m, 7500.0, 5.0);
@@ -209,6 +213,9 @@ TEST(TopologyTest, VehicleRangeRequiresChargeStops) {
   auto two_stops = graph.FeasiblePathWithCharging("P0", "D0", 4000.0);
   ASSERT_TRUE(two_stops.ok()) << two_stops.status().ToString();
   EXPECT_EQ(two_stops->charge_stops, 2);
+  // Deterministic: C1 then C2, since neither refill can be skipped.
+  EXPECT_EQ(two_stops->charge_zone_ids,
+            (std::vector<std::string>{"C1", "C2"}));
 
   // 2000 m of range cannot even clear a single 2500 m hop.
   auto impossible = graph.FeasiblePathWithCharging("P0", "D0", 2000.0);

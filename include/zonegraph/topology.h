@@ -40,11 +40,15 @@ struct Path {
   std::vector<std::string> zone_ids;
   double total_distance_m = 0.0;
   int charge_stops = 0;
+  // Zones at which the vehicle actually refilled, in traversal order. Always
+  // has exactly `charge_stops` entries for charge-aware paths.
+  std::vector<std::string> charge_zone_ids;
 
   friend bool operator==(const Path& a, const Path& b) {
     return a.zone_ids == b.zone_ids &&
            a.total_distance_m == b.total_distance_m &&
-           a.charge_stops == b.charge_stops;
+           a.charge_stops == b.charge_stops &&
+           a.charge_zone_ids == b.charge_zone_ids;
   }
   friend bool operator!=(const Path& a, const Path& b) { return !(a == b); }
 };

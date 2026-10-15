@@ -65,7 +65,7 @@ MissionRecord MakeRecord(const std::string& id) {
   record.charge_zone_id = "C1";
   record.from_zone_id = "P0";
   record.to_zone_id = "D0";
-  record.vehicle_range_m = 5000.0;
+  record.vehicle_range_m = 4000.0;
   record.path_zone_ids = {"P0", "C1", "C2", "D0"};
   record.path_distance_m = 7500.0;
   record.path_charge_stops = 1;
@@ -176,7 +176,7 @@ TEST_P(MissionStoreTest, AllocatorReloadsItsEntireState) {
   request.idempotency_key = "reload-key";
   request.from_zone_id = "P0";
   request.to_zone_id = "D0";
-  request.vehicle_range_m = 5000.0;
+  request.vehicle_range_m = 4000.0;
   auto mission = allocator.AllocateMission(request);
   ASSERT_TRUE(mission.ok()) << mission.status().ToString();
 

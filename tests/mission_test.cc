@@ -96,12 +96,14 @@ TEST_F(MissionTest, HappyPathLifecycle) {
   allocator_->AddVehicle("v1");
   allocator_->SetChargeSlots("C1", 2);
 
-  auto mission = allocator_->AllocateMission(Request("k1", "P0", "D0", 5000.0));
+  auto mission = allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0));
   ASSERT_TRUE(mission.ok()) << mission.status().ToString();
   EXPECT_EQ(mission->state, MissionState::kReserved);
   EXPECT_EQ(mission->vehicle_id, "v1");
   EXPECT_EQ(mission->charge_zone_id, "C1");
-  EXPECT_EQ(mission->path.charge_stops, 1);
+  EXPECT_EQ(mission->path.charge_stops, 2);
+  EXPECT_EQ(mission->path.charge_zone_ids,
+            (std::vector<std::string>{"C1", "C2"}));
 
   EXPECT_EQ(allocator_->AvailableVehicles(), 0);
   EXPECT_EQ(allocator_->AvailableChargeSlots("C1"), 1);
@@ -130,7 +132,7 @@ TEST_F(MissionTest, EveryIllegalTransitionIsRejected) {
   allocator_->AddVehicle("v1");
   allocator_->SetChargeSlots("C1", 1);
 
-  auto mission = allocator_->AllocateMission(Request("k1", "P0", "D0", 5000.0));
+  auto mission = allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0));
   ASSERT_TRUE(mission.ok());
 
   // RESERVED -> COMPLETE is illegal (must go through EXECUTING).
@@ -167,7 +169,7 @@ TEST_F(MissionTest, CancelReleasesReservation) {
   allocator_->AddVehicle("v1");
   allocator_->SetChargeSlots("C1", 1);
 
-  auto mission = allocator_->AllocateMission(Request("k1", "P0", "D0", 5000.0));
+  auto mission = allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0));
   ASSERT_TRUE(mission.ok());
   ASSERT_TRUE(allocator_->CancelMission(mission->id).ok());
 
@@ -207,12 +209,12 @@ TEST_F(MissionTest, ChargeSlotConflictDoesNotConsumeVehicle) {
   allocator_->SetChargeSlots("C1", 1);
 
   // range 5000 forces exactly one stop at C1, so a charge slot is required.
-  auto first = allocator_->AllocateMission(Request("k1", "P0", "D0", 5000.0));
+  auto first = allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0));
   ASSERT_TRUE(first.ok()) << first.status().ToString();
   EXPECT_EQ(allocator_->AvailableVehicles(), 1);
   EXPECT_EQ(allocator_->AvailableChargeSlots("C1"), 0);
 
-  auto second = allocator_->AllocateMission(Request("k2", "P0", "D0", 5000.0));
+  auto second = allocator_->AllocateMission(Request("k2", "P0", "D0", 4000.0));
   ASSERT_FALSE(second.ok());
   EXPECT_EQ(second.code(), StatusCode::kConflict);
   EXPECT_NE(second.message().find("charge slot"), std::string::npos)
@@ -228,7 +230,7 @@ TEST_F(MissionTest, ChargeSlotConflictDoesNotConsumeVehicle) {
 
   // Once a slot frees up, the still-available vehicle can be used.
   ASSERT_TRUE(allocator_->CancelMission(first->id).ok());
-  auto third = allocator_->AllocateMission(Request("k3", "P0", "D0", 5000.0));
+  auto third = allocator_->AllocateMission(Request("k3", "P0", "D0", 4000.0));
   ASSERT_TRUE(third.ok()) << third.status().ToString();
   EXPECT_EQ(third->vehicle_id, "v1");  // deterministic lowest free id
 }
@@ -237,7 +239,7 @@ TEST_F(MissionTest, IdempotentReplayReturnsIdenticalMission) {
   allocator_->AddVehicle("v1");
   allocator_->SetChargeSlots("C1", 1);
 
-  const MissionRequest request = Request("same-key", "P0", "D0", 5000.0);
+  const MissionRequest request = Request("same-key", "P0", "D0", 4000.0);
   auto first = allocator_->AllocateMission(request);
   ASSERT_TRUE(first.ok());
 
@@ -257,7 +259,7 @@ TEST_F(MissionTest, SameKeyDifferentPayloadIsInvalid) {
   allocator_->AddVehicle("v1");
   allocator_->SetChargeSlots("C1", 1);
 
-  ASSERT_TRUE(allocator_->AllocateMission(Request("k1", "P0", "D0", 5000.0)).ok());
+  ASSERT_TRUE(allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0)).ok());
   auto conflicting = allocator_->AllocateMission(Request("k1", "P0", "D0", 8000.0));
   ASSERT_FALSE(conflicting.ok());
   EXPECT_EQ(conflicting.code(), StatusCode::kInvalidArgument);
@@ -281,7 +283,7 @@ TEST_F(MissionTest, InvalidRequestsAreRejected) {
       allocator_->AllocateMission(Request("k", "P0", "D0", 100.0)).code(),
       StatusCode::kNotFound);  // no hop is within 100 m
   EXPECT_EQ(allocator_->AllocateMission(
-                Request("k", "P0", "D0", 5000.0, "D0"))
+                Request("k", "P0", "D0", 4000.0, "D0"))
                 .code(),
             StatusCode::kInvalidArgument);  // not a CHARGE zone
   EXPECT_EQ(allocator_->GetMission("mission-404").code(),
@@ -292,7 +294,7 @@ TEST_F(MissionTest, ReaperReleasesStrandedReservation) {
   allocator_->AddVehicle("v1");
   allocator_->SetChargeSlots("C1", 1);
 
-  auto mission = allocator_->AllocateMission(Request("k1", "P0", "D0", 5000.0));
+  auto mission = allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0));
   ASSERT_TRUE(mission.ok());
   EXPECT_EQ(allocator_->AvailableVehicles(), 0);
 
@@ -312,7 +314,7 @@ TEST_F(MissionTest, ReaperReleasesStrandedReservation) {
 
   // The resource is allocatable again.
   auto replacement =
-      allocator_->AllocateMission(Request("k2", "P0", "D0", 5000.0));
+      allocator_->AllocateMission(Request("k2", "P0", "D0", 4000.0));
   EXPECT_TRUE(replacement.ok()) << replacement.status().ToString();
 
   // Reaping is idempotent for already-terminal missions.
@@ -343,10 +345,10 @@ TEST_F(MissionTest, StatsTrackEveryCounter) {
   allocator_->AddVehicle("v1");
   allocator_->SetChargeSlots("C1", 1);
 
-  auto first = allocator_->AllocateMission(Request("k1", "P0", "D0", 5000.0));
+  auto first = allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0));
   ASSERT_TRUE(first.ok());
-  ASSERT_TRUE(allocator_->AllocateMission(Request("k1", "P0", "D0", 5000.0)).ok());
-  EXPECT_EQ(allocator_->AllocateMission(Request("k2", "P0", "D0", 5000.0)).code(),
+  ASSERT_TRUE(allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0)).ok());
+  EXPECT_EQ(allocator_->AllocateMission(Request("k2", "P0", "D0", 4000.0)).code(),
             StatusCode::kConflict);
   ASSERT_TRUE(allocator_->CancelMission(first->id).ok());
   clock_.Advance(std::chrono::milliseconds(5000));

@@ -1,0 +1,930 @@
+
+==========================================================================
+ZoneGraph results
+==========================================================================
+git revision : 95eeb48bad2a4337deed820de05cff30d2cc7abe
+git status   : 30 modified paths
+generated    : 2026-10-15T07:54:45Z
+host         : Darwin 27.0.0 arm64
+logical CPUs : 8
+cmake        : cmake version 4.3.3
+compiler     : Apple clang version 21.0.0 (clang-2100.3.34.2)
+build type   : RelWithDebInfo (-O2 -g)
+
+==========================================================================
+configure (RelWithDebInfo)
+==========================================================================
+$ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+-- SQLite3 backend enabled (3.54.0)
+-- Using OpenSSL from /opt/homebrew/opt/openssl@3
+-- Found RE2 via CMake.
+-- gRPC API layer enabled (gRPC 1.84.0, protobuf 36.1.0)
+-- ZoneGraph configuration: build_type=RelWithDebInfo tests=ON
+-- Configuring done (0.3s)
+-- Generating done (0.1s)
+-- Build files have been written to: /Users/abhiramkasireddi/ZoneGraph/build
+(exit code 0, 0s)
+
+==========================================================================
+build
+==========================================================================
+$ cmake --build build -j
+[  9%] Built target gtest
+[ 11%] Built target zonegraph_proto
+[ 31%] Built target zonegraph_core
+[ 39%] Built target gmock
+[ 39%] Built target gtest_main
+[ 43%] Built target zonegraph_cli
+[ 49%] Built target zonegraph_sqlite
+[ 52%] Built target geo_test
+[ 56%] Built target zone_test
+[ 64%] Built target path_benchmark
+[ 64%] Built target soak_test
+[ 70%] Built target mission_test
+[ 72%] Built target topology_test
+[ 76%] Built target gmock_main
+[ 80%] Built target zone_service_test
+[ 84%] Built target gen_zones
+[ 88%] Built target mission_store_test
+[ 92%] Built target zone_store_test
+[ 96%] Built target zonegraph_grpc
+[100%] Built target zonegraph_server
+(exit code 0, 0s)
+
+==========================================================================
+ctest (unit + integration)
+==========================================================================
+$ ctest --test-dir build -LE soak|bench --output-on-failure
+Test project /Users/abhiramkasireddi/ZoneGraph/build
+      Start  1: HaversineTest.KnownCityPairsWithinOnePercent
+ 1/96 Test  #1: HaversineTest.KnownCityPairsWithinOnePercent .............................   Passed    0.00 sec
+      Start  2: HaversineTest.ZeroAndSymmetric
+ 2/96 Test  #2: HaversineTest.ZeroAndSymmetric ...........................................   Passed    0.00 sec
+      Start  3: GeoValidationTest.AcceptsRangeAndRejectsOutOfRange
+ 3/96 Test  #3: GeoValidationTest.AcceptsRangeAndRejectsOutOfRange .......................   Passed    0.00 sec
+      Start  4: GeoValidationTest.RejectsNaN
+ 4/96 Test  #4: GeoValidationTest.RejectsNaN .............................................   Passed    0.00 sec
+      Start  5: PolygonContainsTest.ConvexSquare
+ 5/96 Test  #5: PolygonContainsTest.ConvexSquare .........................................   Passed    0.00 sec
+      Start  6: PolygonContainsTest.ConcaveLShape
+ 6/96 Test  #6: PolygonContainsTest.ConcaveLShape ........................................   Passed    0.00 sec
+      Start  7: PolygonBoundsTest.ComputesBoxAndRadiusBox
+ 7/96 Test  #7: PolygonBoundsTest.ComputesBoxAndRadiusBox ................................   Passed    0.00 sec
+      Start  8: SegmentIntersectTest.DetectsCrossingAndInteriorPoints
+ 8/96 Test  #8: SegmentIntersectTest.DetectsCrossingAndInteriorPoints ....................   Passed    0.00 sec
+      Start  9: SegmentIntersectTest.CornerGrazingIsClearButClippingIsNot
+ 9/96 Test  #9: SegmentIntersectTest.CornerGrazingIsClearButClippingIsNot ................   Passed    0.00 sec
+      Start 10: SegmentIntersectTest.SegmentBoundingBoxRejection
+10/96 Test #10: SegmentIntersectTest.SegmentBoundingBoxRejection .........................   Passed    0.00 sec
+      Start 11: ZoneTypeTest.NamesRoundTrip
+11/96 Test #11: ZoneTypeTest.NamesRoundTrip ..............................................   Passed    0.00 sec
+      Start 12: ValidateZoneTest.AcceptsValidZone
+12/96 Test #12: ValidateZoneTest.AcceptsValidZone ........................................   Passed    0.00 sec
+      Start 13: ValidateZoneTest.RejectsEmptyId
+13/96 Test #13: ValidateZoneTest.RejectsEmptyId ..........................................   Passed    0.00 sec
+      Start 14: ValidateZoneTest.RejectsIdWithIllegalCharacters
+14/96 Test #14: ValidateZoneTest.RejectsIdWithIllegalCharacters ..........................   Passed    0.00 sec
+      Start 15: ValidateZoneTest.RejectsTooLongId
+15/96 Test #15: ValidateZoneTest.RejectsTooLongId ........................................   Passed    0.00 sec
+      Start 16: ValidateZoneTest.RejectsBadCoordinates
+16/96 Test #16: ValidateZoneTest.RejectsBadCoordinates ...................................   Passed    0.00 sec
+      Start 17: ValidateZoneTest.RejectsNegativeCounters
+17/96 Test #17: ValidateZoneTest.RejectsNegativeCounters .................................   Passed    0.00 sec
+      Start 18: ValidateZoneTest.ChargeZoneRequiresSlots
+18/96 Test #18: ValidateZoneTest.ChargeZoneRequiresSlots .................................   Passed    0.00 sec
+      Start 19: ValidateZoneTest.NonChargeZoneMustNotDeclareSlots
+19/96 Test #19: ValidateZoneTest.NonChargeZoneMustNotDeclareSlots ........................   Passed    0.00 sec
+      Start 20: StatusTest.ToStringAndComparison
+20/96 Test #20: StatusTest.ToStringAndComparison .........................................   Passed    0.00 sec
+      Start 21: StatusOrTest.ValueAndError
+21/96 Test #21: StatusOrTest.ValueAndError ...............................................   Passed    0.00 sec
+      Start 22: TopologyTest.KnownShortestPathsOnEightZoneFixture
+22/96 Test #22: TopologyTest.KnownShortestPathsOnEightZoneFixture ........................   Passed    0.00 sec
+      Start 23: TopologyTest.NoFlyPolygonForcesDetour
+23/96 Test #23: TopologyTest.NoFlyPolygonForcesDetour ....................................   Passed    0.00 sec
+      Start 24: TopologyTest.NoRouteReasonNamesTheBlockingPolygon
+24/96 Test #24: TopologyTest.NoRouteReasonNamesTheBlockingPolygon ........................   Passed    0.00 sec
+      Start 25: TopologyTest.DisconnectedGraphReturnsNotFound
+25/96 Test #25: TopologyTest.DisconnectedGraphReturnsNotFound ............................   Passed    0.00 sec
+      Start 26: TopologyTest.DestinationWithoutCapacityIsUnreachable
+26/96 Test #26: TopologyTest.DestinationWithoutCapacityIsUnreachable .....................   Passed    0.00 sec
+      Start 27: TopologyTest.VehicleRangeRequiresChargeStops
+27/96 Test #27: TopologyTest.VehicleRangeRequiresChargeStops .............................   Passed    0.00 sec
+      Start 28: TopologyTest.ChargeStopsAreRequiredOnlyWhenChargeZonesExist
+28/96 Test #28: TopologyTest.ChargeStopsAreRequiredOnlyWhenChargeZonesExist ..............   Passed    0.00 sec
+      Start 29: TopologyTest.InvalidVehicleRangeIsRejected
+29/96 Test #29: TopologyTest.InvalidVehicleRangeIsRejected ...............................   Passed    0.00 sec
+      Start 30: TopologyTest.IncrementalZoneMutationsMatchRebuild
+30/96 Test #30: TopologyTest.IncrementalZoneMutationsMatchRebuild ........................   Passed    0.00 sec
+      Start 31: TopologyTest.IncrementalMatchesRebuildOverRandomMutations
+31/96 Test #31: TopologyTest.IncrementalMatchesRebuildOverRandomMutations ................   Passed    0.00 sec
+      Start 32: TopologyTest.NoFlyEdgeCasesAndMissingZones
+32/96 Test #32: TopologyTest.NoFlyEdgeCasesAndMissingZones ...............................   Passed    0.00 sec
+      Start 33: MissionTest.HappyPathLifecycle
+33/96 Test #33: MissionTest.HappyPathLifecycle ...........................................   Passed    0.00 sec
+      Start 34: MissionTest.EveryIllegalTransitionIsRejected
+34/96 Test #34: MissionTest.EveryIllegalTransitionIsRejected .............................   Passed    0.00 sec
+      Start 35: MissionTest.CancelReleasesReservation
+35/96 Test #35: MissionTest.CancelReleasesReservation ....................................   Passed    0.00 sec
+      Start 36: MissionTest.ConflictWhenVehiclesExhausted
+36/96 Test #36: MissionTest.ConflictWhenVehiclesExhausted ................................   Passed    0.00 sec
+      Start 37: MissionTest.ChargeSlotConflictDoesNotConsumeVehicle
+37/96 Test #37: MissionTest.ChargeSlotConflictDoesNotConsumeVehicle ......................   Passed    0.00 sec
+      Start 38: MissionTest.IdempotentReplayReturnsIdenticalMission
+38/96 Test #38: MissionTest.IdempotentReplayReturnsIdenticalMission ......................   Passed    0.00 sec
+      Start 39: MissionTest.SameKeyDifferentPayloadIsInvalid
+39/96 Test #39: MissionTest.SameKeyDifferentPayloadIsInvalid .............................   Passed    0.00 sec
+      Start 40: MissionTest.InvalidRequestsAreRejected
+40/96 Test #40: MissionTest.InvalidRequestsAreRejected ...................................   Passed    0.00 sec
+      Start 41: MissionTest.ReaperReleasesStrandedReservation
+41/96 Test #41: MissionTest.ReaperReleasesStrandedReservation ............................   Passed    0.00 sec
+      Start 42: MissionTest.ReaperReleasesStrandedExecution
+42/96 Test #42: MissionTest.ReaperReleasesStrandedExecution ..............................   Passed    0.00 sec
+      Start 43: MissionTest.StatsTrackEveryCounter
+43/96 Test #43: MissionTest.StatsTrackEveryCounter .......................................   Passed    0.00 sec
+      Start 44: MissionStateMachineTest.TransitionTableIsExplicit
+44/96 Test #44: MissionStateMachineTest.TransitionTableIsExplicit ........................   Passed    0.00 sec
+      Start 47: Backends/ZoneStoreTest.CrudRoundTrip/memory
+45/96 Test #47: Backends/ZoneStoreTest.CrudRoundTrip/memory ..............................   Passed    0.00 sec
+      Start 48: Backends/ZoneStoreTest.CrudRoundTrip/sqlite
+46/96 Test #48: Backends/ZoneStoreTest.CrudRoundTrip/sqlite ..............................   Passed    0.00 sec
+      Start 49: Backends/ZoneStoreTest.DuplicateCreateIsRejected/memory
+47/96 Test #49: Backends/ZoneStoreTest.DuplicateCreateIsRejected/memory ..................   Passed    0.00 sec
+      Start 50: Backends/ZoneStoreTest.DuplicateCreateIsRejected/sqlite
+48/96 Test #50: Backends/ZoneStoreTest.DuplicateCreateIsRejected/sqlite ..................   Passed    0.00 sec
+      Start 51: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/memory
+49/96 Test #51: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/memory ......   Passed    0.00 sec
+      Start 52: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/sqlite
+50/96 Test #52: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/sqlite ......   Passed    0.00 sec
+      Start 53: Backends/ZoneStoreTest.GetMissingIsNotFound/memory
+51/96 Test #53: Backends/ZoneStoreTest.GetMissingIsNotFound/memory .......................   Passed    0.00 sec
+      Start 54: Backends/ZoneStoreTest.GetMissingIsNotFound/sqlite
+52/96 Test #54: Backends/ZoneStoreTest.GetMissingIsNotFound/sqlite .......................   Passed    0.00 sec
+      Start 55: Backends/ZoneStoreTest.UpdateMissingIsNotFound/memory
+53/96 Test #55: Backends/ZoneStoreTest.UpdateMissingIsNotFound/memory ....................   Passed    0.00 sec
+      Start 56: Backends/ZoneStoreTest.UpdateMissingIsNotFound/sqlite
+54/96 Test #56: Backends/ZoneStoreTest.UpdateMissingIsNotFound/sqlite ....................   Passed    0.00 sec
+      Start 57: Backends/ZoneStoreTest.DeleteMissingIsNotFound/memory
+55/96 Test #57: Backends/ZoneStoreTest.DeleteMissingIsNotFound/memory ....................   Passed    0.00 sec
+      Start 58: Backends/ZoneStoreTest.DeleteMissingIsNotFound/sqlite
+56/96 Test #58: Backends/ZoneStoreTest.DeleteMissingIsNotFound/sqlite ....................   Passed    0.00 sec
+      Start 59: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/memory
+57/96 Test #59: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/memory ...   Passed    0.00 sec
+      Start 60: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/sqlite
+58/96 Test #60: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/sqlite ...   Passed    0.00 sec
+      Start 61: Backends/ZoneStoreTest.ListByTypeFilters/memory
+59/96 Test #61: Backends/ZoneStoreTest.ListByTypeFilters/memory ..........................   Passed    0.00 sec
+      Start 62: Backends/ZoneStoreTest.ListByTypeFilters/sqlite
+60/96 Test #62: Backends/ZoneStoreTest.ListByTypeFilters/sqlite ..........................   Passed    0.00 sec
+      Start 63: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/memory
+61/96 Test #63: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/memory ..........   Passed    0.00 sec
+      Start 64: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/sqlite
+62/96 Test #64: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/sqlite ..........   Passed    0.00 sec
+      Start 65: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/memory
+63/96 Test #65: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/memory ............   Passed    0.00 sec
+      Start 66: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/sqlite
+64/96 Test #66: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/sqlite ............   Passed    0.00 sec
+      Start 67: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/memory
+65/96 Test #67: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/memory ...............   Passed    0.00 sec
+      Start 68: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/sqlite
+66/96 Test #68: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/sqlite ...............   Passed    0.00 sec
+      Start 69: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/memory
+67/96 Test #69: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/memory .............   Passed    0.00 sec
+      Start 70: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/sqlite
+68/96 Test #70: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/sqlite .............   Passed    0.00 sec
+      Start 71: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/memory
+69/96 Test #71: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/memory ......   Passed    0.00 sec
+      Start 72: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/sqlite
+70/96 Test #72: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/sqlite ......   Passed    0.00 sec
+      Start 73: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/memory
+71/96 Test #73: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/memory ..........   Passed    0.00 sec
+      Start 74: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/sqlite
+72/96 Test #74: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/sqlite ..........   Passed    0.00 sec
+      Start 75: Backends/ZoneServiceTest.GetMissingReturnsNotFound/memory
+73/96 Test #75: Backends/ZoneServiceTest.GetMissingReturnsNotFound/memory ................   Passed    0.00 sec
+      Start 76: Backends/ZoneServiceTest.GetMissingReturnsNotFound/sqlite
+74/96 Test #76: Backends/ZoneServiceTest.GetMissingReturnsNotFound/sqlite ................   Passed    0.00 sec
+      Start 77: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/memory
+75/96 Test #77: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/memory .........   Passed    0.00 sec
+      Start 78: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/sqlite
+76/96 Test #78: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/sqlite .........   Passed    0.00 sec
+      Start 79: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/memory
+77/96 Test #79: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/memory .............   Passed    0.00 sec
+      Start 80: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/sqlite
+78/96 Test #80: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/sqlite .............   Passed    0.00 sec
+      Start 81: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/memory
+79/96 Test #81: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/memory ......   Passed    0.00 sec
+      Start 82: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/sqlite
+80/96 Test #82: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/sqlite ......   Passed    0.00 sec
+      Start 83: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/memory
+81/96 Test #83: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/memory .............   Passed    0.00 sec
+      Start 84: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/sqlite
+82/96 Test #84: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/sqlite .............   Passed    0.00 sec
+      Start 85: Backends/ZoneServiceTest.DeleteSoftDeletes/memory
+83/96 Test #85: Backends/ZoneServiceTest.DeleteSoftDeletes/memory ........................   Passed    0.00 sec
+      Start 86: Backends/ZoneServiceTest.DeleteSoftDeletes/sqlite
+84/96 Test #86: Backends/ZoneServiceTest.DeleteSoftDeletes/sqlite ........................   Passed    0.00 sec
+      Start 87: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/memory
+85/96 Test #87: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/memory ...............   Passed    0.00 sec
+      Start 88: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/sqlite
+86/96 Test #88: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/sqlite ...............   Passed    0.00 sec
+      Start 89: Backends/ZoneServiceTest.QueryRadiusFiltersByType/memory
+87/96 Test #89: Backends/ZoneServiceTest.QueryRadiusFiltersByType/memory .................   Passed    0.00 sec
+      Start 90: Backends/ZoneServiceTest.QueryRadiusFiltersByType/sqlite
+88/96 Test #90: Backends/ZoneServiceTest.QueryRadiusFiltersByType/sqlite .................   Passed    0.00 sec
+      Start 91: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/memory
+89/96 Test #91: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/memory ................   Passed    0.00 sec
+      Start 92: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/sqlite
+90/96 Test #92: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/sqlite ................   Passed    0.00 sec
+      Start 93: Backends/MissionStoreTest.MissionPutGetList/memory
+91/96 Test #93: Backends/MissionStoreTest.MissionPutGetList/memory .......................   Passed    0.00 sec
+      Start 94: Backends/MissionStoreTest.MissionPutGetList/sqlite
+92/96 Test #94: Backends/MissionStoreTest.MissionPutGetList/sqlite .......................   Passed    0.00 sec
+      Start 95: Backends/MissionStoreTest.IdempotencyAndInventory/memory
+93/96 Test #95: Backends/MissionStoreTest.IdempotencyAndInventory/memory .................   Passed    0.00 sec
+      Start 96: Backends/MissionStoreTest.IdempotencyAndInventory/sqlite
+94/96 Test #96: Backends/MissionStoreTest.IdempotencyAndInventory/sqlite .................   Passed    0.00 sec
+      Start 97: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/memory
+95/96 Test #97: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/memory ..........   Passed    0.00 sec
+      Start 98: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/sqlite
+96/96 Test #98: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/sqlite ..........   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 96
+
+Label Time Summary:
+unit    =   0.20 sec*proc (96 tests)
+
+Total Test time (real) =   0.22 sec
+(exit code 0, 1s)
+
+==========================================================================
+ctest (soak label)
+==========================================================================
+$ ctest --test-dir build -L soak --output-on-failure
+Test project /Users/abhiramkasireddi/ZoneGraph/build
+    Start 45: SoakTest.ConcurrentAllocationPreservesResourceAccounting
+1/1 Test #45: SoakTest.ConcurrentAllocationPreservesResourceAccounting ...   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+soak    =   0.03 sec*proc (1 test)
+
+Total Test time (real) =   0.03 sec
+(exit code 0, 0s)
+
+==========================================================================
+soak counters
+==========================================================================
+$ ./build/soak_test
+Running main() from /Users/abhiramkasireddi/ZoneGraph/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SoakTest
+[ RUN      ] SoakTest.ConcurrentAllocationPreservesResourceAccounting
+[soak] threads=16 ops=6400 ok=1348 conflict=4252 invalid=0 other_errors=0 max_active=50 elapsed_ms=26
+[soak] missions=172 completed=50 allocated=172 idempotent_hits=1176 vehicles_free=50/50 slots_free=30/30
+[       OK ] SoakTest.ConcurrentAllocationPreservesResourceAccounting (26 ms)
+[----------] 1 test from SoakTest (26 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (26 ms total)
+[  PASSED  ] 1 test.
+(exit code 0, 0s)
+
+==========================================================================
+path benchmark
+==========================================================================
+$ ./build/path_benchmark
+Running main() from /Users/abhiramkasireddi/ZoneGraph/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from PathBenchmark
+[ RUN      ] PathBenchmark.Scaling
+
+# ZoneGraph path-query benchmarks
+
+Generated by `tests/path_benchmark.cc` on 2026-10-15 07:58:19 UTC.
+
+Build type: see `docs/results.txt`. Compiler: `Apple LLVM 21.0.0 (clang-2100.3.34.2)`. Logical CPUs: 8.
+
+Synthetic network: square box, side = 0.5 * sqrt(zone_count) km, max_range_m = 700, reserve_margin_m = 50, 10 no-fly polygons of half size 0.4 * max_range.
+
+Query mix: 1000 uniformly random zone pairs per scale per algorithm (charge-aware range = 5000 m).
+
+| Zones | Edges | Components | Build (ms) | Peak RSS delta (MB) | ShortestPath p50 / p95 / p99 (ms) | found | Charge-aware p50 / p95 / p99 (ms) | found |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 276 | 25 | 0.17 | 0.2 | 0.003 / 0.007 / 0.008 | 231/1000 | 0.007 / 0.028 / 0.032 | 216/1000 |
+| 1000 | 5412 | 50 | 1.91 | 0.5 | 0.104 / 0.201 / 0.207 | 709/1000 | 0.524 / 1.308 / 1.344 | 696/1000 |
+| 10000 | 57984 | 281 | 20.48 | 4.2 | 1.278 / 2.367 / 2.561 | 926/1000 | 11.041 / 28.785 / 47.897 | 924/1000 |
+| 50000 | 294014 | 1287 | 124.20 | 21.6 | 11.365 / 36.181 / 46.337 | 940/1000 | 171.445 / 415.778 / 553.353 | 920/1000 |
+
+Mean latencies (ms):
+
+| Zones | ShortestPath mean | Charge-aware mean |
+|---:|---:|---:|
+| 100 | 0.003 | 0.010 |
+| 1000 | 0.102 | 0.567 |
+| 10000 | 1.268 | 11.966 |
+| 50000 | 13.472 | 185.909 |
+
+Peak RSS delta is measured with `getrusage(RUSAGE_SELF).ru_maxrss` around the graph construction and is a high-water-mark difference, not an exact heap accounting.
+
+[       OK ] PathBenchmark.Scaling (213491 ms)
+[----------] 1 test from PathBenchmark (213491 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (213491 ms total)
+[  PASSED  ] 1 test.
+(exit code 0, 213s)
+
+==========================================================================
+configure AddressSanitizer + UBSan
+==========================================================================
+$ cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DZONEGRAPH_ENABLE_ASAN=ON -DZONEGRAPH_ENABLE_GRPC=OFF
+-- SQLite3 backend enabled (3.54.0)
+-- zonegraph_server and zonegraph_cli are disabled (gRPC/Protobuf unavailable)
+-- ZoneGraph configuration: build_type=RelWithDebInfo tests=ON
+-- Configuring done (0.5s)
+-- Generating done (0.1s)
+-- Build files have been written to: /Users/abhiramkasireddi/ZoneGraph/build-asan
+(exit code 0, 1s)
+
+==========================================================================
+build (asan)
+==========================================================================
+$ cmake --build build-asan -j
+[  4%] Built target gtest
+[ 29%] Built target zonegraph_core
+[ 34%] Built target gtest_main
+[ 39%] Built target gmock
+[ 46%] Built target zonegraph_sqlite
+[ 51%] Built target topology_test
+[ 65%] Built target path_benchmark
+[ 65%] Built target mission_test
+[ 65%] Built target geo_test
+[ 73%] Built target zone_test
+[ 75%] Built target gmock_main
+[ 80%] Built target soak_test
+[ 85%] Built target gen_zones
+[ 90%] Built target zone_store_test
+[ 95%] Built target zone_service_test
+[100%] Built target mission_store_test
+(exit code 0, 1s)
+
+==========================================================================
+ctest under ASan+UBSan
+==========================================================================
+$ ctest --test-dir build-asan -LE bench --output-on-failure
+Test project /Users/abhiramkasireddi/ZoneGraph/build-asan
+      Start  1: HaversineTest.KnownCityPairsWithinOnePercent
+ 1/97 Test  #1: HaversineTest.KnownCityPairsWithinOnePercent .............................   Passed    0.18 sec
+      Start  2: HaversineTest.ZeroAndSymmetric
+ 2/97 Test  #2: HaversineTest.ZeroAndSymmetric ...........................................   Passed    0.03 sec
+      Start  3: GeoValidationTest.AcceptsRangeAndRejectsOutOfRange
+ 3/97 Test  #3: GeoValidationTest.AcceptsRangeAndRejectsOutOfRange .......................   Passed    0.03 sec
+      Start  4: GeoValidationTest.RejectsNaN
+ 4/97 Test  #4: GeoValidationTest.RejectsNaN .............................................   Passed    0.03 sec
+      Start  5: PolygonContainsTest.ConvexSquare
+ 5/97 Test  #5: PolygonContainsTest.ConvexSquare .........................................   Passed    0.03 sec
+      Start  6: PolygonContainsTest.ConcaveLShape
+ 6/97 Test  #6: PolygonContainsTest.ConcaveLShape ........................................   Passed    0.03 sec
+      Start  7: PolygonBoundsTest.ComputesBoxAndRadiusBox
+ 7/97 Test  #7: PolygonBoundsTest.ComputesBoxAndRadiusBox ................................   Passed    0.03 sec
+      Start  8: SegmentIntersectTest.DetectsCrossingAndInteriorPoints
+ 8/97 Test  #8: SegmentIntersectTest.DetectsCrossingAndInteriorPoints ....................   Passed    0.03 sec
+      Start  9: SegmentIntersectTest.CornerGrazingIsClearButClippingIsNot
+ 9/97 Test  #9: SegmentIntersectTest.CornerGrazingIsClearButClippingIsNot ................   Passed    0.03 sec
+      Start 10: SegmentIntersectTest.SegmentBoundingBoxRejection
+10/97 Test #10: SegmentIntersectTest.SegmentBoundingBoxRejection .........................   Passed    0.03 sec
+      Start 11: ZoneTypeTest.NamesRoundTrip
+11/97 Test #11: ZoneTypeTest.NamesRoundTrip ..............................................   Passed    0.03 sec
+      Start 12: ValidateZoneTest.AcceptsValidZone
+12/97 Test #12: ValidateZoneTest.AcceptsValidZone ........................................   Passed    0.03 sec
+      Start 13: ValidateZoneTest.RejectsEmptyId
+13/97 Test #13: ValidateZoneTest.RejectsEmptyId ..........................................   Passed    0.03 sec
+      Start 14: ValidateZoneTest.RejectsIdWithIllegalCharacters
+14/97 Test #14: ValidateZoneTest.RejectsIdWithIllegalCharacters ..........................   Passed    0.03 sec
+      Start 15: ValidateZoneTest.RejectsTooLongId
+15/97 Test #15: ValidateZoneTest.RejectsTooLongId ........................................   Passed    0.03 sec
+      Start 16: ValidateZoneTest.RejectsBadCoordinates
+16/97 Test #16: ValidateZoneTest.RejectsBadCoordinates ...................................   Passed    0.03 sec
+      Start 17: ValidateZoneTest.RejectsNegativeCounters
+17/97 Test #17: ValidateZoneTest.RejectsNegativeCounters .................................   Passed    0.03 sec
+      Start 18: ValidateZoneTest.ChargeZoneRequiresSlots
+18/97 Test #18: ValidateZoneTest.ChargeZoneRequiresSlots .................................   Passed    0.03 sec
+      Start 19: ValidateZoneTest.NonChargeZoneMustNotDeclareSlots
+19/97 Test #19: ValidateZoneTest.NonChargeZoneMustNotDeclareSlots ........................   Passed    0.03 sec
+      Start 20: StatusTest.ToStringAndComparison
+20/97 Test #20: StatusTest.ToStringAndComparison .........................................   Passed    0.03 sec
+      Start 21: StatusOrTest.ValueAndError
+21/97 Test #21: StatusOrTest.ValueAndError ...............................................   Passed    0.03 sec
+      Start 22: TopologyTest.KnownShortestPathsOnEightZoneFixture
+22/97 Test #22: TopologyTest.KnownShortestPathsOnEightZoneFixture ........................   Passed    0.03 sec
+      Start 23: TopologyTest.NoFlyPolygonForcesDetour
+23/97 Test #23: TopologyTest.NoFlyPolygonForcesDetour ....................................   Passed    0.03 sec
+      Start 24: TopologyTest.NoRouteReasonNamesTheBlockingPolygon
+24/97 Test #24: TopologyTest.NoRouteReasonNamesTheBlockingPolygon ........................   Passed    0.03 sec
+      Start 25: TopologyTest.DisconnectedGraphReturnsNotFound
+25/97 Test #25: TopologyTest.DisconnectedGraphReturnsNotFound ............................   Passed    0.03 sec
+      Start 26: TopologyTest.DestinationWithoutCapacityIsUnreachable
+26/97 Test #26: TopologyTest.DestinationWithoutCapacityIsUnreachable .....................   Passed    0.03 sec
+      Start 27: TopologyTest.VehicleRangeRequiresChargeStops
+27/97 Test #27: TopologyTest.VehicleRangeRequiresChargeStops .............................   Passed    0.03 sec
+      Start 28: TopologyTest.ChargeStopsAreRequiredOnlyWhenChargeZonesExist
+28/97 Test #28: TopologyTest.ChargeStopsAreRequiredOnlyWhenChargeZonesExist ..............   Passed    0.03 sec
+      Start 29: TopologyTest.InvalidVehicleRangeIsRejected
+29/97 Test #29: TopologyTest.InvalidVehicleRangeIsRejected ...............................   Passed    0.03 sec
+      Start 30: TopologyTest.IncrementalZoneMutationsMatchRebuild
+30/97 Test #30: TopologyTest.IncrementalZoneMutationsMatchRebuild ........................   Passed    0.03 sec
+      Start 31: TopologyTest.IncrementalMatchesRebuildOverRandomMutations
+31/97 Test #31: TopologyTest.IncrementalMatchesRebuildOverRandomMutations ................   Passed    0.05 sec
+      Start 32: TopologyTest.NoFlyEdgeCasesAndMissingZones
+32/97 Test #32: TopologyTest.NoFlyEdgeCasesAndMissingZones ...............................   Passed    0.03 sec
+      Start 33: MissionTest.HappyPathLifecycle
+33/97 Test #33: MissionTest.HappyPathLifecycle ...........................................   Passed    0.04 sec
+      Start 34: MissionTest.EveryIllegalTransitionIsRejected
+34/97 Test #34: MissionTest.EveryIllegalTransitionIsRejected .............................   Passed    0.03 sec
+      Start 35: MissionTest.CancelReleasesReservation
+35/97 Test #35: MissionTest.CancelReleasesReservation ....................................   Passed    0.03 sec
+      Start 36: MissionTest.ConflictWhenVehiclesExhausted
+36/97 Test #36: MissionTest.ConflictWhenVehiclesExhausted ................................   Passed    0.04 sec
+      Start 37: MissionTest.ChargeSlotConflictDoesNotConsumeVehicle
+37/97 Test #37: MissionTest.ChargeSlotConflictDoesNotConsumeVehicle ......................   Passed    0.03 sec
+      Start 38: MissionTest.IdempotentReplayReturnsIdenticalMission
+38/97 Test #38: MissionTest.IdempotentReplayReturnsIdenticalMission ......................   Passed    0.03 sec
+      Start 39: MissionTest.SameKeyDifferentPayloadIsInvalid
+39/97 Test #39: MissionTest.SameKeyDifferentPayloadIsInvalid .............................   Passed    0.04 sec
+      Start 40: MissionTest.InvalidRequestsAreRejected
+40/97 Test #40: MissionTest.InvalidRequestsAreRejected ...................................   Passed    0.05 sec
+      Start 41: MissionTest.ReaperReleasesStrandedReservation
+41/97 Test #41: MissionTest.ReaperReleasesStrandedReservation ............................   Passed    0.04 sec
+      Start 42: MissionTest.ReaperReleasesStrandedExecution
+42/97 Test #42: MissionTest.ReaperReleasesStrandedExecution ..............................   Passed    0.03 sec
+      Start 43: MissionTest.StatsTrackEveryCounter
+43/97 Test #43: MissionTest.StatsTrackEveryCounter .......................................   Passed    0.03 sec
+      Start 44: MissionStateMachineTest.TransitionTableIsExplicit
+44/97 Test #44: MissionStateMachineTest.TransitionTableIsExplicit ........................   Passed    0.04 sec
+      Start 45: SoakTest.ConcurrentAllocationPreservesResourceAccounting
+45/97 Test #45: SoakTest.ConcurrentAllocationPreservesResourceAccounting .................   Passed    0.38 sec
+      Start 47: Backends/ZoneStoreTest.CrudRoundTrip/memory
+46/97 Test #47: Backends/ZoneStoreTest.CrudRoundTrip/memory ..............................   Passed    0.04 sec
+      Start 48: Backends/ZoneStoreTest.CrudRoundTrip/sqlite
+47/97 Test #48: Backends/ZoneStoreTest.CrudRoundTrip/sqlite ..............................   Passed    0.05 sec
+      Start 49: Backends/ZoneStoreTest.DuplicateCreateIsRejected/memory
+48/97 Test #49: Backends/ZoneStoreTest.DuplicateCreateIsRejected/memory ..................   Passed    0.05 sec
+      Start 50: Backends/ZoneStoreTest.DuplicateCreateIsRejected/sqlite
+49/97 Test #50: Backends/ZoneStoreTest.DuplicateCreateIsRejected/sqlite ..................   Passed    0.05 sec
+      Start 51: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/memory
+50/97 Test #51: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/memory ......   Passed    0.03 sec
+      Start 52: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/sqlite
+51/97 Test #52: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/sqlite ......   Passed    0.05 sec
+      Start 53: Backends/ZoneStoreTest.GetMissingIsNotFound/memory
+52/97 Test #53: Backends/ZoneStoreTest.GetMissingIsNotFound/memory .......................   Passed    0.04 sec
+      Start 54: Backends/ZoneStoreTest.GetMissingIsNotFound/sqlite
+53/97 Test #54: Backends/ZoneStoreTest.GetMissingIsNotFound/sqlite .......................   Passed    0.04 sec
+      Start 55: Backends/ZoneStoreTest.UpdateMissingIsNotFound/memory
+54/97 Test #55: Backends/ZoneStoreTest.UpdateMissingIsNotFound/memory ....................   Passed    0.04 sec
+      Start 56: Backends/ZoneStoreTest.UpdateMissingIsNotFound/sqlite
+55/97 Test #56: Backends/ZoneStoreTest.UpdateMissingIsNotFound/sqlite ....................   Passed    0.04 sec
+      Start 57: Backends/ZoneStoreTest.DeleteMissingIsNotFound/memory
+56/97 Test #57: Backends/ZoneStoreTest.DeleteMissingIsNotFound/memory ....................   Passed    0.03 sec
+      Start 58: Backends/ZoneStoreTest.DeleteMissingIsNotFound/sqlite
+57/97 Test #58: Backends/ZoneStoreTest.DeleteMissingIsNotFound/sqlite ....................   Passed    0.05 sec
+      Start 59: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/memory
+58/97 Test #59: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/memory ...   Passed    0.03 sec
+      Start 60: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/sqlite
+59/97 Test #60: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/sqlite ...   Passed    0.04 sec
+      Start 61: Backends/ZoneStoreTest.ListByTypeFilters/memory
+60/97 Test #61: Backends/ZoneStoreTest.ListByTypeFilters/memory ..........................   Passed    0.04 sec
+      Start 62: Backends/ZoneStoreTest.ListByTypeFilters/sqlite
+61/97 Test #62: Backends/ZoneStoreTest.ListByTypeFilters/sqlite ..........................   Passed    0.04 sec
+      Start 63: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/memory
+62/97 Test #63: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/memory ..........   Passed    0.04 sec
+      Start 64: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/sqlite
+63/97 Test #64: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/sqlite ..........   Passed    0.06 sec
+      Start 65: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/memory
+64/97 Test #65: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/memory ............   Passed    0.04 sec
+      Start 66: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/sqlite
+65/97 Test #66: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/sqlite ............   Passed    0.06 sec
+      Start 67: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/memory
+66/97 Test #67: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/memory ...............   Passed    0.04 sec
+      Start 68: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/sqlite
+67/97 Test #68: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/sqlite ...............   Passed    0.04 sec
+      Start 69: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/memory
+68/97 Test #69: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/memory .............   Passed    0.04 sec
+      Start 70: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/sqlite
+69/97 Test #70: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/sqlite .............   Passed    0.05 sec
+      Start 71: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/memory
+70/97 Test #71: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/memory ......   Passed    0.05 sec
+      Start 72: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/sqlite
+71/97 Test #72: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/sqlite ......   Passed    0.06 sec
+      Start 73: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/memory
+72/97 Test #73: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/memory ..........   Passed    0.04 sec
+      Start 74: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/sqlite
+73/97 Test #74: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/sqlite ..........   Passed    0.05 sec
+      Start 75: Backends/ZoneServiceTest.GetMissingReturnsNotFound/memory
+74/97 Test #75: Backends/ZoneServiceTest.GetMissingReturnsNotFound/memory ................   Passed    0.03 sec
+      Start 76: Backends/ZoneServiceTest.GetMissingReturnsNotFound/sqlite
+75/97 Test #76: Backends/ZoneServiceTest.GetMissingReturnsNotFound/sqlite ................   Passed    0.05 sec
+      Start 77: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/memory
+76/97 Test #77: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/memory .........   Passed    0.04 sec
+      Start 78: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/sqlite
+77/97 Test #78: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/sqlite .........   Passed    0.04 sec
+      Start 79: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/memory
+78/97 Test #79: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/memory .............   Passed    0.04 sec
+      Start 80: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/sqlite
+79/97 Test #80: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/sqlite .............   Passed    0.04 sec
+      Start 81: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/memory
+80/97 Test #81: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/memory ......   Passed    0.03 sec
+      Start 82: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/sqlite
+81/97 Test #82: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/sqlite ......   Passed    0.04 sec
+      Start 83: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/memory
+82/97 Test #83: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/memory .............   Passed    0.04 sec
+      Start 84: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/sqlite
+83/97 Test #84: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/sqlite .............   Passed    0.05 sec
+      Start 85: Backends/ZoneServiceTest.DeleteSoftDeletes/memory
+84/97 Test #85: Backends/ZoneServiceTest.DeleteSoftDeletes/memory ........................   Passed    0.03 sec
+      Start 86: Backends/ZoneServiceTest.DeleteSoftDeletes/sqlite
+85/97 Test #86: Backends/ZoneServiceTest.DeleteSoftDeletes/sqlite ........................   Passed    0.04 sec
+      Start 87: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/memory
+86/97 Test #87: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/memory ...............   Passed    0.04 sec
+      Start 88: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/sqlite
+87/97 Test #88: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/sqlite ...............   Passed    0.05 sec
+      Start 89: Backends/ZoneServiceTest.QueryRadiusFiltersByType/memory
+88/97 Test #89: Backends/ZoneServiceTest.QueryRadiusFiltersByType/memory .................   Passed    0.04 sec
+      Start 90: Backends/ZoneServiceTest.QueryRadiusFiltersByType/sqlite
+89/97 Test #90: Backends/ZoneServiceTest.QueryRadiusFiltersByType/sqlite .................   Passed    0.04 sec
+      Start 91: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/memory
+90/97 Test #91: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/memory ................   Passed    0.04 sec
+      Start 92: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/sqlite
+91/97 Test #92: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/sqlite ................   Passed    0.05 sec
+      Start 93: Backends/MissionStoreTest.MissionPutGetList/memory
+92/97 Test #93: Backends/MissionStoreTest.MissionPutGetList/memory .......................   Passed    0.09 sec
+      Start 94: Backends/MissionStoreTest.MissionPutGetList/sqlite
+93/97 Test #94: Backends/MissionStoreTest.MissionPutGetList/sqlite .......................   Passed    0.05 sec
+      Start 95: Backends/MissionStoreTest.IdempotencyAndInventory/memory
+94/97 Test #95: Backends/MissionStoreTest.IdempotencyAndInventory/memory .................   Passed    0.03 sec
+      Start 96: Backends/MissionStoreTest.IdempotencyAndInventory/sqlite
+95/97 Test #96: Backends/MissionStoreTest.IdempotencyAndInventory/sqlite .................   Passed    0.04 sec
+      Start 97: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/memory
+96/97 Test #97: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/memory ..........   Passed    0.06 sec
+      Start 98: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/sqlite
+97/97 Test #98: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/sqlite ..........   Passed    0.04 sec
+
+100% tests passed, 0 tests failed out of 97
+
+Label Time Summary:
+soak    =   0.38 sec*proc (1 test)
+unit    =   3.87 sec*proc (96 tests)
+
+Total Test time (real) =   4.34 sec
+(exit code 0, 4s)
+
+==========================================================================
+soak under ASan+UBSan
+==========================================================================
+$ ./build-asan/soak_test
+Running main() from /Users/abhiramkasireddi/ZoneGraph/build-asan/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SoakTest
+[ RUN      ] SoakTest.ConcurrentAllocationPreservesResourceAccounting
+[soak] threads=16 ops=6400 ok=1466 conflict=4134 invalid=0 other_errors=0 max_active=50 elapsed_ms=358
+[soak] missions=156 completed=50 allocated=156 idempotent_hits=1310 vehicles_free=50/50 slots_free=30/30
+[       OK ] SoakTest.ConcurrentAllocationPreservesResourceAccounting (360 ms)
+[----------] 1 test from SoakTest (360 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (360 ms total)
+[  PASSED  ] 1 test.
+(exit code 0, 1s)
+
+==========================================================================
+configure ThreadSanitizer
+==========================================================================
+$ cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DZONEGRAPH_ENABLE_TSAN=ON -DZONEGRAPH_ENABLE_GRPC=OFF
+-- SQLite3 backend enabled (3.54.0)
+-- zonegraph_server and zonegraph_cli are disabled (gRPC/Protobuf unavailable)
+-- ZoneGraph configuration: build_type=RelWithDebInfo tests=ON
+-- Configuring done (0.6s)
+-- Generating done (0.3s)
+-- Build files have been written to: /Users/abhiramkasireddi/ZoneGraph/build-tsan
+(exit code 0, 1s)
+
+==========================================================================
+build (tsan)
+==========================================================================
+$ cmake --build build-tsan -j
+[  4%] Built target gtest
+[ 29%] Built target zonegraph_core
+[ 39%] Built target gmock
+[ 39%] Built target gtest_main
+[ 46%] Built target zonegraph_sqlite
+[ 51%] Built target gmock_main
+[ 56%] Built target zone_service_test
+[ 60%] Built target zone_test
+[ 68%] Built target mission_test
+[ 70%] Built target geo_test
+[ 75%] Built target mission_store_test
+[ 80%] Built target path_benchmark
+[ 85%] Built target zone_store_test
+[ 90%] Built target gen_zones
+[ 95%] Built target topology_test
+[100%] Built target soak_test
+(exit code 0, 1s)
+
+==========================================================================
+soak under ThreadSanitizer (direct)
+==========================================================================
+$ ./build-tsan/soak_test
+Running main() from /Users/abhiramkasireddi/ZoneGraph/build-tsan/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SoakTest
+[ RUN      ] SoakTest.ConcurrentAllocationPreservesResourceAccounting
+[soak] threads=16 ops=6400 ok=1473 conflict=4127 invalid=0 other_errors=0 max_active=50 elapsed_ms=918
+[soak] missions=177 completed=50 allocated=177 idempotent_hits=1296 vehicles_free=50/50 slots_free=30/30
+[       OK ] SoakTest.ConcurrentAllocationPreservesResourceAccounting (927 ms)
+[----------] 1 test from SoakTest (927 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (927 ms total)
+[  PASSED  ] 1 test.
+(exit code 0, 2s)
+
+==========================================================================
+soak under ThreadSanitizer (ctest)
+==========================================================================
+$ ctest --test-dir build-tsan -L soak --output-on-failure
+Test project /Users/abhiramkasireddi/ZoneGraph/build-tsan
+    Start 45: SoakTest.ConcurrentAllocationPreservesResourceAccounting
+1/1 Test #45: SoakTest.ConcurrentAllocationPreservesResourceAccounting ...   Passed    1.01 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+soak    =   1.01 sec*proc (1 test)
+
+Total Test time (real) =   1.02 sec
+(exit code 0, 1s)
+
+==========================================================================
+unit tests under ThreadSanitizer
+==========================================================================
+$ ctest --test-dir build-tsan -LE soak|bench --output-on-failure
+Test project /Users/abhiramkasireddi/ZoneGraph/build-tsan
+      Start  1: HaversineTest.KnownCityPairsWithinOnePercent
+ 1/96 Test  #1: HaversineTest.KnownCityPairsWithinOnePercent .............................   Passed    0.11 sec
+      Start  2: HaversineTest.ZeroAndSymmetric
+ 2/96 Test  #2: HaversineTest.ZeroAndSymmetric ...........................................   Passed    0.09 sec
+      Start  3: GeoValidationTest.AcceptsRangeAndRejectsOutOfRange
+ 3/96 Test  #3: GeoValidationTest.AcceptsRangeAndRejectsOutOfRange .......................   Passed    0.10 sec
+      Start  4: GeoValidationTest.RejectsNaN
+ 4/96 Test  #4: GeoValidationTest.RejectsNaN .............................................   Passed    0.12 sec
+      Start  5: PolygonContainsTest.ConvexSquare
+ 5/96 Test  #5: PolygonContainsTest.ConvexSquare .........................................   Passed    0.09 sec
+      Start  6: PolygonContainsTest.ConcaveLShape
+ 6/96 Test  #6: PolygonContainsTest.ConcaveLShape ........................................   Passed    0.12 sec
+      Start  7: PolygonBoundsTest.ComputesBoxAndRadiusBox
+ 7/96 Test  #7: PolygonBoundsTest.ComputesBoxAndRadiusBox ................................   Passed    0.09 sec
+      Start  8: SegmentIntersectTest.DetectsCrossingAndInteriorPoints
+ 8/96 Test  #8: SegmentIntersectTest.DetectsCrossingAndInteriorPoints ....................   Passed    0.10 sec
+      Start  9: SegmentIntersectTest.CornerGrazingIsClearButClippingIsNot
+ 9/96 Test  #9: SegmentIntersectTest.CornerGrazingIsClearButClippingIsNot ................   Passed    0.10 sec
+      Start 10: SegmentIntersectTest.SegmentBoundingBoxRejection
+10/96 Test #10: SegmentIntersectTest.SegmentBoundingBoxRejection .........................   Passed    0.09 sec
+      Start 11: ZoneTypeTest.NamesRoundTrip
+11/96 Test #11: ZoneTypeTest.NamesRoundTrip ..............................................   Passed    0.10 sec
+      Start 12: ValidateZoneTest.AcceptsValidZone
+12/96 Test #12: ValidateZoneTest.AcceptsValidZone ........................................   Passed    0.08 sec
+      Start 13: ValidateZoneTest.RejectsEmptyId
+13/96 Test #13: ValidateZoneTest.RejectsEmptyId ..........................................   Passed    0.10 sec
+      Start 14: ValidateZoneTest.RejectsIdWithIllegalCharacters
+14/96 Test #14: ValidateZoneTest.RejectsIdWithIllegalCharacters ..........................   Passed    0.09 sec
+      Start 15: ValidateZoneTest.RejectsTooLongId
+15/96 Test #15: ValidateZoneTest.RejectsTooLongId ........................................   Passed    0.08 sec
+      Start 16: ValidateZoneTest.RejectsBadCoordinates
+16/96 Test #16: ValidateZoneTest.RejectsBadCoordinates ...................................   Passed    0.08 sec
+      Start 17: ValidateZoneTest.RejectsNegativeCounters
+17/96 Test #17: ValidateZoneTest.RejectsNegativeCounters .................................   Passed    0.08 sec
+      Start 18: ValidateZoneTest.ChargeZoneRequiresSlots
+18/96 Test #18: ValidateZoneTest.ChargeZoneRequiresSlots .................................   Passed    0.08 sec
+      Start 19: ValidateZoneTest.NonChargeZoneMustNotDeclareSlots
+19/96 Test #19: ValidateZoneTest.NonChargeZoneMustNotDeclareSlots ........................   Passed    0.08 sec
+      Start 20: StatusTest.ToStringAndComparison
+20/96 Test #20: StatusTest.ToStringAndComparison .........................................   Passed    0.08 sec
+      Start 21: StatusOrTest.ValueAndError
+21/96 Test #21: StatusOrTest.ValueAndError ...............................................   Passed    0.08 sec
+      Start 22: TopologyTest.KnownShortestPathsOnEightZoneFixture
+22/96 Test #22: TopologyTest.KnownShortestPathsOnEightZoneFixture ........................   Passed    0.08 sec
+      Start 23: TopologyTest.NoFlyPolygonForcesDetour
+23/96 Test #23: TopologyTest.NoFlyPolygonForcesDetour ....................................   Passed    0.12 sec
+      Start 24: TopologyTest.NoRouteReasonNamesTheBlockingPolygon
+24/96 Test #24: TopologyTest.NoRouteReasonNamesTheBlockingPolygon ........................   Passed    0.09 sec
+      Start 25: TopologyTest.DisconnectedGraphReturnsNotFound
+25/96 Test #25: TopologyTest.DisconnectedGraphReturnsNotFound ............................   Passed    0.08 sec
+      Start 26: TopologyTest.DestinationWithoutCapacityIsUnreachable
+26/96 Test #26: TopologyTest.DestinationWithoutCapacityIsUnreachable .....................   Passed    0.13 sec
+      Start 27: TopologyTest.VehicleRangeRequiresChargeStops
+27/96 Test #27: TopologyTest.VehicleRangeRequiresChargeStops .............................   Passed    0.08 sec
+      Start 28: TopologyTest.ChargeStopsAreRequiredOnlyWhenChargeZonesExist
+28/96 Test #28: TopologyTest.ChargeStopsAreRequiredOnlyWhenChargeZonesExist ..............   Passed    0.08 sec
+      Start 29: TopologyTest.InvalidVehicleRangeIsRejected
+29/96 Test #29: TopologyTest.InvalidVehicleRangeIsRejected ...............................   Passed    0.08 sec
+      Start 30: TopologyTest.IncrementalZoneMutationsMatchRebuild
+30/96 Test #30: TopologyTest.IncrementalZoneMutationsMatchRebuild ........................   Passed    0.08 sec
+      Start 31: TopologyTest.IncrementalMatchesRebuildOverRandomMutations
+31/96 Test #31: TopologyTest.IncrementalMatchesRebuildOverRandomMutations ................   Passed    0.16 sec
+      Start 32: TopologyTest.NoFlyEdgeCasesAndMissingZones
+32/96 Test #32: TopologyTest.NoFlyEdgeCasesAndMissingZones ...............................   Passed    0.08 sec
+      Start 33: MissionTest.HappyPathLifecycle
+33/96 Test #33: MissionTest.HappyPathLifecycle ...........................................   Passed    0.08 sec
+      Start 34: MissionTest.EveryIllegalTransitionIsRejected
+34/96 Test #34: MissionTest.EveryIllegalTransitionIsRejected .............................   Passed    0.08 sec
+      Start 35: MissionTest.CancelReleasesReservation
+35/96 Test #35: MissionTest.CancelReleasesReservation ....................................   Passed    0.08 sec
+      Start 36: MissionTest.ConflictWhenVehiclesExhausted
+36/96 Test #36: MissionTest.ConflictWhenVehiclesExhausted ................................   Passed    0.08 sec
+      Start 37: MissionTest.ChargeSlotConflictDoesNotConsumeVehicle
+37/96 Test #37: MissionTest.ChargeSlotConflictDoesNotConsumeVehicle ......................   Passed    0.09 sec
+      Start 38: MissionTest.IdempotentReplayReturnsIdenticalMission
+38/96 Test #38: MissionTest.IdempotentReplayReturnsIdenticalMission ......................   Passed    0.07 sec
+      Start 39: MissionTest.SameKeyDifferentPayloadIsInvalid
+39/96 Test #39: MissionTest.SameKeyDifferentPayloadIsInvalid .............................   Passed    0.07 sec
+      Start 40: MissionTest.InvalidRequestsAreRejected
+40/96 Test #40: MissionTest.InvalidRequestsAreRejected ...................................   Passed    0.07 sec
+      Start 41: MissionTest.ReaperReleasesStrandedReservation
+41/96 Test #41: MissionTest.ReaperReleasesStrandedReservation ............................   Passed    0.07 sec
+      Start 42: MissionTest.ReaperReleasesStrandedExecution
+42/96 Test #42: MissionTest.ReaperReleasesStrandedExecution ..............................   Passed    0.07 sec
+      Start 43: MissionTest.StatsTrackEveryCounter
+43/96 Test #43: MissionTest.StatsTrackEveryCounter .......................................   Passed    0.11 sec
+      Start 44: MissionStateMachineTest.TransitionTableIsExplicit
+44/96 Test #44: MissionStateMachineTest.TransitionTableIsExplicit ........................   Passed    0.07 sec
+      Start 47: Backends/ZoneStoreTest.CrudRoundTrip/memory
+45/96 Test #47: Backends/ZoneStoreTest.CrudRoundTrip/memory ..............................   Passed    0.08 sec
+      Start 48: Backends/ZoneStoreTest.CrudRoundTrip/sqlite
+46/96 Test #48: Backends/ZoneStoreTest.CrudRoundTrip/sqlite ..............................   Passed    0.08 sec
+      Start 49: Backends/ZoneStoreTest.DuplicateCreateIsRejected/memory
+47/96 Test #49: Backends/ZoneStoreTest.DuplicateCreateIsRejected/memory ..................   Passed    0.08 sec
+      Start 50: Backends/ZoneStoreTest.DuplicateCreateIsRejected/sqlite
+48/96 Test #50: Backends/ZoneStoreTest.DuplicateCreateIsRejected/sqlite ..................   Passed    0.08 sec
+      Start 51: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/memory
+49/96 Test #51: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/memory ......   Passed    0.07 sec
+      Start 52: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/sqlite
+50/96 Test #52: Backends/ZoneStoreTest.DuplicateAfterSoftDeleteStillRejected/sqlite ......   Passed    0.08 sec
+      Start 53: Backends/ZoneStoreTest.GetMissingIsNotFound/memory
+51/96 Test #53: Backends/ZoneStoreTest.GetMissingIsNotFound/memory .......................   Passed    0.08 sec
+      Start 54: Backends/ZoneStoreTest.GetMissingIsNotFound/sqlite
+52/96 Test #54: Backends/ZoneStoreTest.GetMissingIsNotFound/sqlite .......................   Passed    0.09 sec
+      Start 55: Backends/ZoneStoreTest.UpdateMissingIsNotFound/memory
+53/96 Test #55: Backends/ZoneStoreTest.UpdateMissingIsNotFound/memory ....................   Passed    0.08 sec
+      Start 56: Backends/ZoneStoreTest.UpdateMissingIsNotFound/sqlite
+54/96 Test #56: Backends/ZoneStoreTest.UpdateMissingIsNotFound/sqlite ....................   Passed    0.09 sec
+      Start 57: Backends/ZoneStoreTest.DeleteMissingIsNotFound/memory
+55/96 Test #57: Backends/ZoneStoreTest.DeleteMissingIsNotFound/memory ....................   Passed    0.08 sec
+      Start 58: Backends/ZoneStoreTest.DeleteMissingIsNotFound/sqlite
+56/96 Test #58: Backends/ZoneStoreTest.DeleteMissingIsNotFound/sqlite ....................   Passed    0.08 sec
+      Start 59: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/memory
+57/96 Test #59: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/memory ...   Passed    0.08 sec
+      Start 60: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/sqlite
+58/96 Test #60: Backends/ZoneStoreTest.SoftDeleteHidesFromListsButGetStillWorks/sqlite ...   Passed    0.08 sec
+      Start 61: Backends/ZoneStoreTest.ListByTypeFilters/memory
+59/96 Test #61: Backends/ZoneStoreTest.ListByTypeFilters/memory ..........................   Passed    0.09 sec
+      Start 62: Backends/ZoneStoreTest.ListByTypeFilters/sqlite
+60/96 Test #62: Backends/ZoneStoreTest.ListByTypeFilters/sqlite ..........................   Passed    0.12 sec
+      Start 63: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/memory
+61/96 Test #63: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/memory ..........   Passed    0.07 sec
+      Start 64: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/sqlite
+62/96 Test #64: Backends/ZoneStoreTest.RadiusQueryMatchesHandComputedSet/sqlite ..........   Passed    0.10 sec
+      Start 65: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/memory
+63/96 Test #65: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/memory ............   Passed    0.07 sec
+      Start 66: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/sqlite
+64/96 Test #66: Backends/ZoneStoreTest.RadiusQueryExcludesDistantZones/sqlite ............   Passed    0.07 sec
+      Start 67: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/memory
+65/96 Test #67: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/memory ...............   Passed    0.07 sec
+      Start 68: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/sqlite
+66/96 Test #68: Backends/ZoneStoreTest.NoFlyPolygonUpsertListDelete/sqlite ...............   Passed    0.08 sec
+      Start 69: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/memory
+67/96 Test #69: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/memory .............   Passed    0.07 sec
+      Start 70: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/sqlite
+68/96 Test #70: Backends/ZoneServiceTest.CreateZoneValidatesAndStores/sqlite .............   Passed    0.07 sec
+      Start 71: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/memory
+69/96 Test #71: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/memory ......   Passed    0.07 sec
+      Start 72: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/sqlite
+70/96 Test #72: Backends/ZoneServiceTest.BadCoordinatesReturnInvalidArgument/sqlite ......   Passed    0.08 sec
+      Start 73: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/memory
+71/96 Test #73: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/memory ..........   Passed    0.08 sec
+      Start 74: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/sqlite
+72/96 Test #74: Backends/ZoneServiceTest.DuplicateIdReturnsAlreadyExists/sqlite ..........   Passed    0.07 sec
+      Start 75: Backends/ZoneServiceTest.GetMissingReturnsNotFound/memory
+73/96 Test #75: Backends/ZoneServiceTest.GetMissingReturnsNotFound/memory ................   Passed    0.07 sec
+      Start 76: Backends/ZoneServiceTest.GetMissingReturnsNotFound/sqlite
+74/96 Test #76: Backends/ZoneServiceTest.GetMissingReturnsNotFound/sqlite ................   Passed    0.09 sec
+      Start 77: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/memory
+75/96 Test #77: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/memory .........   Passed    0.13 sec
+      Start 78: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/sqlite
+76/96 Test #78: Backends/ZoneServiceTest.GetEmptyIdReturnsInvalidArgument/sqlite .........   Passed    0.08 sec
+      Start 79: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/memory
+77/96 Test #79: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/memory .............   Passed    0.07 sec
+      Start 80: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/sqlite
+78/96 Test #80: Backends/ZoneServiceTest.UpdateMissingReturnsNotFound/sqlite .............   Passed    0.08 sec
+      Start 81: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/memory
+79/96 Test #81: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/memory ......   Passed    0.07 sec
+      Start 82: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/sqlite
+80/96 Test #82: Backends/ZoneServiceTest.UpdateInvalidReturnsInvalidArgument/sqlite ......   Passed    0.09 sec
+      Start 83: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/memory
+81/96 Test #83: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/memory .............   Passed    0.07 sec
+      Start 84: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/sqlite
+82/96 Test #84: Backends/ZoneServiceTest.DeleteMissingReturnsNotFound/sqlite .............   Passed    0.09 sec
+      Start 85: Backends/ZoneServiceTest.DeleteSoftDeletes/memory
+83/96 Test #85: Backends/ZoneServiceTest.DeleteSoftDeletes/memory ........................   Passed    0.11 sec
+      Start 86: Backends/ZoneServiceTest.DeleteSoftDeletes/sqlite
+84/96 Test #86: Backends/ZoneServiceTest.DeleteSoftDeletes/sqlite ........................   Passed    0.13 sec
+      Start 87: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/memory
+85/96 Test #87: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/memory ...............   Passed    0.08 sec
+      Start 88: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/sqlite
+86/96 Test #88: Backends/ZoneServiceTest.QueryRadiusValidatesInputs/sqlite ...............   Passed    0.08 sec
+      Start 89: Backends/ZoneServiceTest.QueryRadiusFiltersByType/memory
+87/96 Test #89: Backends/ZoneServiceTest.QueryRadiusFiltersByType/memory .................   Passed    0.07 sec
+      Start 90: Backends/ZoneServiceTest.QueryRadiusFiltersByType/sqlite
+88/96 Test #90: Backends/ZoneServiceTest.QueryRadiusFiltersByType/sqlite .................   Passed    0.08 sec
+      Start 91: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/memory
+89/96 Test #91: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/memory ................   Passed    0.08 sec
+      Start 92: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/sqlite
+90/96 Test #92: Backends/ZoneServiceTest.UpsertNoFlyZoneValidation/sqlite ................   Passed    0.08 sec
+      Start 93: Backends/MissionStoreTest.MissionPutGetList/memory
+91/96 Test #93: Backends/MissionStoreTest.MissionPutGetList/memory .......................   Passed    0.08 sec
+      Start 94: Backends/MissionStoreTest.MissionPutGetList/sqlite
+92/96 Test #94: Backends/MissionStoreTest.MissionPutGetList/sqlite .......................   Passed    0.08 sec
+      Start 95: Backends/MissionStoreTest.IdempotencyAndInventory/memory
+93/96 Test #95: Backends/MissionStoreTest.IdempotencyAndInventory/memory .................   Passed    0.07 sec
+      Start 96: Backends/MissionStoreTest.IdempotencyAndInventory/sqlite
+94/96 Test #96: Backends/MissionStoreTest.IdempotencyAndInventory/sqlite .................   Passed    0.08 sec
+      Start 97: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/memory
+95/96 Test #97: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/memory ..........   Passed    0.07 sec
+      Start 98: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/sqlite
+96/96 Test #98: Backends/MissionStoreTest.AllocatorReloadsItsEntireState/sqlite ..........   Passed    0.07 sec
+
+100% tests passed, 0 tests failed out of 96
+
+Label Time Summary:
+unit    =   8.10 sec*proc (96 tests)
+
+Total Test time (real) =   8.19 sec
+(exit code 0, 8s)
+
+==========================================================================
+end-to-end gRPC demo (server + zonegraph_cli)
+==========================================================================
+$ ./build/zonegraph_server --port 50999 --vehicles 3
+$ ./build/zonegraph_cli --server localhost:50999 --command demo
+== Creating zones ==
+  P0 created at (37.000000, -122.000000)
+  C1 created at (37.017986, -122.000000)
+  C2 created at (37.035973, -122.000000)
+  C3 created at (37.053959, -122.000000)
+  D0 created at (37.071946, -122.000000)
+
+== Listing zones ==
+  C1   type=2 capacity=3 charge_slots=2
+  C2   type=2 capacity=3 charge_slots=2
+  C3   type=2 capacity=3 charge_slots=2
+  D0   type=1 capacity=3 charge_slots=0
+  P0   type=3 capacity=3 charge_slots=0
+
+== Topology summary ==
+  zones=5 edges=8 components=1 no_fly_polygons=0 avg_degree=1.60
+
+== Feasible path P0 -> D0 (vehicle_range=4500 m) ==
+  P0 -> C1 -> C2 -> C3 -> D0
+  total_distance_m=8000.0 charge_stops=1
+
+== Requesting a mission ==
+  mission-1 state=RESERVED vehicle=vehicle-1 charge_zone=C2 path=P0->C1->C2->C3->D0
+
+== Idempotent replay of the same request ==
+  replayed -> mission-1 (same mission: yes)
+
+== Starting execution ==
+  mission-1 state=EXECUTING
+
+== Completing mission ==
+  mission-1 state=COMPLETE
+
+== Allocator stats ==
+  requested=2 allocated=1 completed=1 conflict=0 invalid=0 idempotent_hits=1
+  vehicles=3/3 charge_slots=6/6
+(exit code 0)
+--- server log ---
+zonegraph_server listening on 0.0.0.0:50999
+  zones=0 edges=0 vehicles=3 charge_slots=0 reservation_ttl_ms=30000 execution_ttl_ms=300000
+press Ctrl-C to stop
+shutting down...
+stopped
+
+==========================================================================
+summary
+==========================================================================
+ALL STEPS PASSED

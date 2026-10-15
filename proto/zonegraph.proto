@@ -115,6 +115,7 @@ message Path {
   repeated string zone_ids = 1;
   double total_distance_m = 2;
   int32 charge_stops = 3;
+  repeated string charge_zone_ids = 4;
 }
 
 message GetPathRequest {

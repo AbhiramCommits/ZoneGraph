@@ -134,6 +134,7 @@ class Allocator {
   Status CompleteMission(const std::string& mission_id);
   Status CancelMission(const std::string& mission_id);
   StatusOr<Mission> GetMission(const std::string& mission_id) const;
+  StatusOr<std::vector<Mission>> ListMissions() const;
 
   MissionStats Stats() const;
 

@@ -342,7 +342,11 @@ StatusOr<Path> TopologyGraph::ShortestPath(const std::string& from_id,
                                            const std::string& to_id) const {
   if (!HasZone(from_id)) return Status::NotFound("no such zone: " + from_id);
   if (!HasZone(to_id)) return Status::NotFound("no such zone: " + to_id);
-  if (from_id == to_id) return Path{{from_id}, 0.0, 0};
+  if (from_id == to_id) {
+    Path path;
+    path.zone_ids = {from_id};
+    return path;
+  }
 
   using Entry = std::pair<double, std::string>;
   std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
@@ -382,7 +386,10 @@ StatusOr<Path> TopologyGraph::ShortestPath(const std::string& from_id,
     if (cursor == from_id) break;
   }
   std::reverse(ids.begin(), ids.end());
-  return Path{ids, goal->second, 0};
+  Path path;
+  path.zone_ids = std::move(ids);
+  path.total_distance_m = goal->second;
+  return path;
 }
 
 namespace {
@@ -393,6 +400,7 @@ struct ChargeLabel {
   double distance = 0.0;   // real travelled distance
   double remaining = 0.0;  // range left in the battery on arrival
   int stops = 0;
+  bool recharged = false;  // this label arrived by refilling at `zone`
   std::string zone;
   int parent = -1;
 };
@@ -407,7 +415,11 @@ StatusOr<Path> TopologyGraph::FeasiblePathWithCharging(
   if (std::isnan(vehicle_range_m) || vehicle_range_m <= 0.0) {
     return Status::InvalidArgument("vehicle_range_m must be a positive number");
   }
-  if (from_id == to_id) return Path{{from_id}, 0.0, 0};
+  if (from_id == to_id) {
+    Path path;
+    path.zone_ids = {from_id};
+    return path;
+  }
 
   const double margin = constraints_.reserve_margin_m;
   std::vector<ChargeLabel> labels;
@@ -417,19 +429,21 @@ StatusOr<Path> TopologyGraph::FeasiblePathWithCharging(
   std::priority_queue<QEntry, std::vector<QEntry>, std::greater<QEntry>> queue;
 
   auto push_label = [&](const std::string& zone, double distance,
-                        double remaining, int stops, int parent) {
+                        double remaining, int stops, bool recharged,
+                        int parent) {
     ChargeLabel label;
     label.zone = zone;
     label.distance = distance;
     label.remaining = remaining;
     label.stops = stops;
+    label.recharged = recharged;
     label.parent = parent;
     label.cost = distance + kChargeStopPenalty * static_cast<double>(stops);
     labels.push_back(std::move(label));
     queue.push({labels.back().cost, static_cast<int>(labels.size()) - 1});
   };
 
-  push_label(from_id, 0.0, vehicle_range_m, 0, -1);
+  push_label(from_id, 0.0, vehicle_range_m, 0, false, -1);
 
   int goal = -1;
   while (!queue.empty()) {
@@ -462,10 +476,10 @@ StatusOr<Path> TopologyGraph::FeasiblePathWithCharging(
       if (label.remaining + kEpsilon < need) continue;
       const double arrived = std::max(0.0, label.remaining - neighbour.distance_m);
       push_label(neighbour.zone_id, label.distance + neighbour.distance_m,
-                 arrived, label.stops, index);
+                 arrived, label.stops, false, index);
       if (zones_.at(neighbour.zone_id).type == ZoneType::kCharge) {
         push_label(neighbour.zone_id, label.distance + neighbour.distance_m,
-                   vehicle_range_m, label.stops + 1, index);
+                   vehicle_range_m, label.stops + 1, true, index);
       }
     }
   }
@@ -478,13 +492,22 @@ StatusOr<Path> TopologyGraph::FeasiblePathWithCharging(
   }
 
   std::vector<std::string> ids;
+  std::vector<std::string> charge_zone_ids;
   for (int cursor = goal; cursor >= 0;
        cursor = labels[static_cast<std::size_t>(cursor)].parent) {
-    ids.push_back(labels[static_cast<std::size_t>(cursor)].zone);
+    const ChargeLabel& label = labels[static_cast<std::size_t>(cursor)];
+    ids.push_back(label.zone);
+    if (label.recharged) charge_zone_ids.push_back(label.zone);
   }
   std::reverse(ids.begin(), ids.end());
+  std::reverse(charge_zone_ids.begin(), charge_zone_ids.end());
   const ChargeLabel& final_label = labels[static_cast<std::size_t>(goal)];
-  return Path{ids, final_label.distance, final_label.stops};
+  Path path;
+  path.zone_ids = std::move(ids);
+  path.total_distance_m = final_label.distance;
+  path.charge_stops = final_label.stops;
+  path.charge_zone_ids = std::move(charge_zone_ids);
+  return path;
 }
 
 std::size_t TopologyGraph::ComponentCount() const {

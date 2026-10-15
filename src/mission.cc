@@ -376,15 +376,9 @@ StatusOr<Mission> Allocator::AllocateMission(const MissionRequest& request) {
       return reject_invalid("charge_zone_id '" + charge_zone +
                             "' is not a CHARGE zone");
     }
-  } else if (path->charge_stops > 0) {
-    for (const std::string& zone_id : path->zone_ids) {
-      const auto zone_it = graph_->zones().find(zone_id);
-      if (zone_it != graph_->zones().end() &&
-          zone_it->second.type == ZoneType::kCharge) {
-        charge_zone = zone_id;
-        break;
-      }
-    }
+  } else if (!path->charge_zone_ids.empty()) {
+    // Reserve at the first zone where the vehicle actually refuels.
+    charge_zone = path->charge_zone_ids.front();
   }
   const bool needs_charge_slot = !charge_zone.empty();
 
@@ -521,6 +515,14 @@ StatusOr<Mission> Allocator::GetMission(const std::string& mission_id) const {
     return Status::NotFound("no such mission: " + mission_id);
   }
   return it->second;
+}
+
+StatusOr<std::vector<Mission>> Allocator::ListMissions() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  std::vector<Mission> out;
+  out.reserve(missions_.size());
+  for (const auto& [id, mission] : missions_) out.push_back(mission);
+  return out;
 }
 
 MissionStats Allocator::Stats() const {

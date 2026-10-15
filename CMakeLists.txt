@@ -63,6 +63,7 @@ add_library(zonegraph_core STATIC
   src/topology.cc
   src/mission.cc
   src/mission_store.cc
+  src/synthetic.cc
 )
 target_include_directories(zonegraph_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -88,6 +89,7 @@ if(SQLite3_FOUND)
   target_link_libraries(zonegraph_sqlite PUBLIC
     zonegraph_core ${ZONEGRAPH_SQLITE_TARGET})
   list(APPEND ZONEGRAPH_STORE_LIBS zonegraph_sqlite)
+  set(ZONEGRAPH_STORE_LIBS zonegraph_sqlite)
   message(STATUS "SQLite3 backend enabled (${SQLite3_VERSION})")
 else()
   message(STATUS "SQLite3 backend disabled (find_package(SQLite3) failed)")
@@ -192,16 +194,63 @@ if(ZONEGRAPH_BUILD_TESTS)
       DISCOVERY_MODE PRE_TEST)
   endfunction()
 
+  # zonegraph_add_test(<name> LIBS <...> LABELS <...> DEFS <...>)
+  function(zonegraph_add_test name)
+    cmake_parse_arguments(ZT "" "" "LIBS;LABELS;DEFS" ${ARGN})
+    if(NOT ZT_LIBS)
+      set(ZT_LIBS zonegraph_core)
+    endif()
+    if(NOT ZT_LABELS)
+      set(ZT_LABELS unit)
+    endif()
+    add_executable(${name} tests/${name}.cc)
+    target_link_libraries(${name} PRIVATE ${ZT_LIBS} GTest::gtest_main)
+    if(ZT_DEFS)
+      target_compile_definitions(${name} PRIVATE ${ZT_DEFS})
+    endif()
+    gtest_discover_tests(${name}
+      PROPERTIES LABELS "${ZT_LABELS}"
+      DISCOVERY_MODE PRE_TEST)
+  endfunction()
+
   zonegraph_add_test(geo_test)
   zonegraph_add_test(zone_test)
   zonegraph_add_test(topology_test)
   zonegraph_add_test(mission_test)
+  zonegraph_add_test(soak_test LABELS soak)
+  zonegraph_add_test(path_benchmark
+    LABELS bench
+    DEFS ZONEGRAPH_DOCS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs")
   if(SQLite3_FOUND)
     zonegraph_add_test(zone_store_test LIBS zonegraph_sqlite)
     zonegraph_add_test(zone_service_test LIBS zonegraph_sqlite)
     zonegraph_add_test(mission_store_test LIBS zonegraph_sqlite)
   endif()
 endif()
+
+# ---------------------------------------------------------------------------
+# gRPC service library, server binary and tools
+# ---------------------------------------------------------------------------
+if(ZONEGRAPH_PROTO_LIB)
+  add_library(zonegraph_grpc STATIC src/grpc_service.cc)
+  target_link_libraries(zonegraph_grpc PUBLIC
+    ${ZONEGRAPH_STORE_LIBS} ${ZONEGRAPH_PROTO_LIB})
+
+  add_executable(zonegraph_server src/server_main.cc)
+  target_link_libraries(zonegraph_server PRIVATE zonegraph_grpc)
+
+  add_executable(zonegraph_cli tools/zonegraph_cli.cc)
+  target_link_libraries(zonegraph_cli PRIVATE ${ZONEGRAPH_PROTO_LIB})
+else()
+  message(STATUS "zonegraph_server and zonegraph_cli are disabled "
+                 "(gRPC/Protobuf unavailable)")
+endif()
+
+if(SQLite3_FOUND)
+  add_executable(gen_zones tools/gen_zones.cc)
+  target_link_libraries(gen_zones PRIVATE zonegraph_sqlite)
+endif()
+
 
 # ---------------------------------------------------------------------------
 # Optional SQLite backend probe (kept last so the log reads top-down)
