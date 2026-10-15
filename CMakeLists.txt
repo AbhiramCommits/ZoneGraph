@@ -96,6 +96,24 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
+# Optional PostgreSQL/PostGIS backend (compiled only when libpq is present)
+# ---------------------------------------------------------------------------
+set(ZONEGRAPH_HAVE_POSTGRES OFF)
+if(ZONEGRAPH_ENABLE_POSTGRES)
+  find_package(PostgreSQL QUIET)
+  if(PostgreSQL_FOUND)
+    add_library(zonegraph_postgres STATIC src/postgres_zone_store.cc)
+    target_link_libraries(zonegraph_postgres PUBLIC
+      zonegraph_core PostgreSQL::PostgreSQL)
+    set(ZONEGRAPH_HAVE_POSTGRES ON)
+    message(STATUS "PostgreSQL/PostGIS backend enabled "
+                   "(${PostgreSQL_VERSION_STRING})")
+  else()
+    message(STATUS "PostgreSQL backend disabled (libpq not found)")
+  endif()
+endif()
+
+# ---------------------------------------------------------------------------
 # gRPC / protobuf API layer
 # ---------------------------------------------------------------------------
 set(ZONEGRAPH_PROTO_LIB "")
@@ -209,6 +227,9 @@ if(ZONEGRAPH_BUILD_TESTS)
     zonegraph_add_test(zone_store_test LIBS zonegraph_sqlite)
     zonegraph_add_test(zone_service_test LIBS zonegraph_sqlite)
     zonegraph_add_test(mission_store_test LIBS zonegraph_sqlite)
+  endif()
+  if(ZONEGRAPH_HAVE_POSTGRES)
+    zonegraph_add_test(postgres_store_test LIBS zonegraph_postgres)
   endif()
 endif()
 
