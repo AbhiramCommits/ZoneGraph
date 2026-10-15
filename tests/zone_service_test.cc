@@ -123,9 +123,8 @@ TEST_P(ZoneServiceTest, DeleteMissingReturnsNotFound) {
 }
 
 TEST_P(ZoneServiceTest, DeleteSoftDeletes) {
-  ASSERT_TRUE(service_->CreateZone(
-                  MakeZone("z1", ZoneType::kDelivery, 1.0, 1.0))
-                  .ok());
+  ASSERT_TRUE(
+      service_->CreateZone(MakeZone("z1", ZoneType::kDelivery, 1.0, 1.0)).ok());
   ASSERT_TRUE(service_->DeleteZone("z1").ok());
   auto got = service_->GetZone("z1");
   ASSERT_TRUE(got.ok());
@@ -151,19 +150,21 @@ TEST_P(ZoneServiceTest, QueryRadiusValidatesInputs) {
 }
 
 TEST_P(ZoneServiceTest, QueryRadiusFiltersByType) {
-  ASSERT_TRUE(service_->CreateZone(
-                  MakeZone("d1", ZoneType::kDelivery, 37.7749, -122.4194))
-                  .ok());
-  ASSERT_TRUE(service_->CreateZone(
-                  MakeZone("c1", ZoneType::kCharge, 37.7750, -122.4193))
-                  .ok());
+  ASSERT_TRUE(
+      service_
+          ->CreateZone(MakeZone("d1", ZoneType::kDelivery, 37.7749, -122.4194))
+          .ok());
+  ASSERT_TRUE(
+      service_
+          ->CreateZone(MakeZone("c1", ZoneType::kCharge, 37.7750, -122.4193))
+          .ok());
 
   auto all = service_->QueryRadius({37.7749, -122.4194}, 1000.0, std::nullopt);
   ASSERT_TRUE(all.ok());
   EXPECT_EQ(all->size(), 2u);
 
-  auto charges = service_->QueryRadius({37.7749, -122.4194}, 1000.0,
-                                       ZoneType::kCharge);
+  auto charges =
+      service_->QueryRadius({37.7749, -122.4194}, 1000.0, ZoneType::kCharge);
   ASSERT_TRUE(charges.ok());
   ASSERT_EQ(charges->size(), 1u);
   EXPECT_EQ(charges->front().id, "c1");

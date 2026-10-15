@@ -19,7 +19,8 @@ namespace zonegraph {
 
 class SqliteMissionStore : public MissionStore {
  public:
-  static StatusOr<std::unique_ptr<SqliteMissionStore>> Open(const std::string& path);
+  static StatusOr<std::unique_ptr<SqliteMissionStore>> Open(
+      const std::string& path);
   ~SqliteMissionStore() override;
 
   SqliteMissionStore(const SqliteMissionStore&) = delete;

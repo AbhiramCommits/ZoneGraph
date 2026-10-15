@@ -164,7 +164,7 @@ class Allocator {
   std::chrono::milliseconds reservation_ttl_{5000};
   std::chrono::milliseconds execution_ttl_{30000};
 
-  std::set<std::string> vehicles_;      // every known vehicle id
+  std::set<std::string> vehicles_;       // every known vehicle id
   std::set<std::string> free_vehicles_;  // currently available
   std::map<std::string, int> charge_slots_total_;
   std::map<std::string, int> charge_slots_free_;

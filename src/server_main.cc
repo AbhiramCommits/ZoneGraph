@@ -28,7 +28,9 @@ namespace {
 
 std::atomic<bool> g_shutdown{false};
 
-void HandleSignal(int /*signal*/) { g_shutdown.store(true); }
+void HandleSignal(int /*signal*/) {
+  g_shutdown.store(true);
+}
 
 struct Options {
   int port = 50051;
@@ -45,18 +47,19 @@ struct Options {
 };
 
 void PrintUsage(const char* program) {
-  std::cout << "usage: " << program << " [options]\n"
-            << "  --port N                 gRPC listen port (default 50051)\n"
-            << "  --db PATH                sqlite path, or :memory: (default)\n"
-            << "  --vehicles N             vehicles in the pool (default 50)\n"
-            << "  --reservation_ttl_ms N   reservation TTL (default 30000)\n"
-            << "  --execution_ttl_ms N     execution TTL (default 300000)\n"
-            << "  --max-range-m F          topology hop limit (default 3000)\n"
-            << "  --reserve-margin-m F     extra range margin (default 0)\n"
-            << "  --seed-zones N           preload N synthetic zones if empty\n"
-            << "  --seed-polygons N        synthetic no-fly polygons (default 0)\n"
-            << "  --seed N                 synthetic generator seed (default 1)\n"
-            << "  --reaper-interval-ms N   reaper tick period (default 500)\n";
+  std::cout
+      << "usage: " << program << " [options]\n"
+      << "  --port N                 gRPC listen port (default 50051)\n"
+      << "  --db PATH                sqlite path, or :memory: (default)\n"
+      << "  --vehicles N             vehicles in the pool (default 50)\n"
+      << "  --reservation_ttl_ms N   reservation TTL (default 30000)\n"
+      << "  --execution_ttl_ms N     execution TTL (default 300000)\n"
+      << "  --max-range-m F          topology hop limit (default 3000)\n"
+      << "  --reserve-margin-m F     extra range margin (default 0)\n"
+      << "  --seed-zones N           preload N synthetic zones if empty\n"
+      << "  --seed-polygons N        synthetic no-fly polygons (default 0)\n"
+      << "  --seed N                 synthetic generator seed (default 1)\n"
+      << "  --reaper-interval-ms N   reaper tick period (default 500)\n";
 }
 
 bool ParseOptions(int argc, char** argv, Options* options) {
@@ -107,7 +110,8 @@ bool ParseOptions(int argc, char** argv, Options* options) {
 
 int main(int argc, char** argv) {
   Options options;
-  if (!ParseOptions(argc, argv, &options)) return 1;
+  if (!ParseOptions(argc, argv, &options))
+    return 1;
 
   std::signal(SIGINT, HandleSignal);
   std::signal(SIGTERM, HandleSignal);
@@ -200,11 +204,11 @@ int main(int argc, char** argv) {
     while (!stop_reaper.load()) {
       std::this_thread::sleep_for(
           std::chrono::milliseconds(options.reaper_interval_ms));
-      if (stop_reaper.load()) break;
+      if (stop_reaper.load())
+        break;
       const int reaped = allocator.ReaperTick();
       if (reaped > 0) {
-        std::cout << "[reaper] released " << reaped
-                  << " stranded mission(s)\n";
+        std::cout << "[reaper] released " << reaped << " stranded mission(s)\n";
       }
     }
   });
@@ -243,8 +247,7 @@ int main(int argc, char** argv) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
   std::cout << "shutting down...\n";
-  server->Shutdown(std::chrono::system_clock::now() +
-                   std::chrono::seconds(2));
+  server->Shutdown(std::chrono::system_clock::now() + std::chrono::seconds(2));
   stop_reaper.store(true);
   reaper.join();
   std::cout << "stopped\n";

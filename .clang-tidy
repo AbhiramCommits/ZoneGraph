@@ -1,0 +1,28 @@
+---
+Checks: >
+  -*,
+  bugprone-*,
+  performance-*,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-emplace,
+  modernize-make-unique,
+  modernize-use-equals-default,
+  modernize-use-equals-delete,
+  modernize-use-bool-literals,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-reserved-identifier,
+  -bugprone-macro-parentheses,
+  -bugprone-branch-clone,
+  -bugprone-suspicious-include,
+  -bugprone-exception-escape,
+  -performance-enum-size,
+  -performance-inefficient-string-concatenation,
+  -performance-unnecessary-value-param
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(include|src|tools|tests)/.*'
+FormatStyle: file
+UseColor: false
+...

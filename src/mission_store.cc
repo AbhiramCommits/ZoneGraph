@@ -24,7 +24,8 @@ StatusOr<std::vector<MissionRecord>> MemoryMissionStore::ListMissions() const {
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<MissionRecord> out;
   out.reserve(missions_.size());
-  for (const auto& [id, record] : missions_) out.push_back(record);
+  for (const auto& [id, record] : missions_)
+    out.push_back(record);
   return out;
 }
 
@@ -39,7 +40,8 @@ StatusOr<std::vector<IdempotencyEntry>> MemoryMissionStore::ListIdempotency()
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<IdempotencyEntry> out;
   out.reserve(idempotency_.size());
-  for (const auto& [key, entry] : idempotency_) out.push_back(entry);
+  for (const auto& [key, entry] : idempotency_)
+    out.push_back(entry);
   return out;
 }
 
@@ -53,7 +55,8 @@ StatusOr<std::vector<VehicleRecord>> MemoryMissionStore::ListVehicles() const {
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<VehicleRecord> out;
   out.reserve(vehicles_.size());
-  for (const auto& [id, record] : vehicles_) out.push_back(record);
+  for (const auto& [id, record] : vehicles_)
+    out.push_back(record);
   return out;
 }
 
@@ -68,7 +71,8 @@ StatusOr<std::vector<ChargeSlotRecord>> MemoryMissionStore::ListChargeSlots()
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<ChargeSlotRecord> out;
   out.reserve(charge_slots_.size());
-  for (const auto& [zone_id, record] : charge_slots_) out.push_back(record);
+  for (const auto& [zone_id, record] : charge_slots_)
+    out.push_back(record);
   return out;
 }
 

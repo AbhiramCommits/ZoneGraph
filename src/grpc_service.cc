@@ -54,7 +54,8 @@ v1::MissionState ToProtoState(MissionState state) {
 }
 
 void SetProtoPath(const Path& path, v1::Path* out) {
-  for (const std::string& id : path.zone_ids) out->add_zone_ids(id);
+  for (const std::string& id : path.zone_ids)
+    out->add_zone_ids(id);
   out->set_total_distance_m(path.total_distance_m);
   out->set_charge_stops(path.charge_stops);
   for (const std::string& id : path.charge_zone_ids) {
@@ -77,7 +78,8 @@ void SetProtoMission(const Mission& mission, v1::Mission* out) {
 }  // namespace
 
 grpc::Status ToGrpcStatus(const Status& status) {
-  if (status.ok()) return grpc::Status::OK;
+  if (status.ok())
+    return grpc::Status::OK;
   grpc::StatusCode code = grpc::StatusCode::UNKNOWN;
   switch (status.code()) {
     case StatusCode::kOk:
@@ -123,8 +125,8 @@ bool FromProtoZone(const v1::Zone& proto, Zone* out, Status* error) {
   }
   ZoneType type;
   if (!ToDomainType(proto.type(), &type)) {
-    *error = Status::InvalidArgument(
-        "zone.type must be DELIVERY, CHARGE or PICKUP");
+    *error =
+        Status::InvalidArgument("zone.type must be DELIVERY, CHARGE or PICKUP");
     return false;
   }
   out->id = proto.id();
@@ -152,7 +154,8 @@ grpc::Status ZoneServiceGrpc::CreateZone(grpc::ServerContext*,
     return ToGrpcStatus(error);
   }
   auto created = context_.zone_service->CreateZone(zone);
-  if (!created.ok()) return ToGrpcStatus(created.status());
+  if (!created.ok())
+    return ToGrpcStatus(created.status());
   if (context_.graph != nullptr) {
     const Status applied = context_.graph->AddZone(created.value());
     if (!applied.ok() && applied.code() != StatusCode::kAlreadyExists) {
@@ -170,7 +173,8 @@ grpc::Status ZoneServiceGrpc::GetZone(grpc::ServerContext*,
                                       const v1::GetZoneRequest* request,
                                       v1::GetZoneResponse* response) {
   auto zone = context_.zone_service->GetZone(request->id());
-  if (!zone.ok()) return ToGrpcStatus(zone.status());
+  if (!zone.ok())
+    return ToGrpcStatus(zone.status());
   *response->mutable_zone() = ToProtoZone(zone.value());
   return grpc::Status::OK;
 }
@@ -187,7 +191,8 @@ grpc::Status ZoneServiceGrpc::UpdateZone(grpc::ServerContext*,
     return ToGrpcStatus(error);
   }
   const Status updated = context_.zone_service->UpdateZone(zone);
-  if (!updated.ok()) return ToGrpcStatus(updated);
+  if (!updated.ok())
+    return ToGrpcStatus(updated);
   if (context_.graph != nullptr) {
     const Status applied = context_.graph->UpdateZone(zone);
     if (!applied.ok() && applied.code() != StatusCode::kNotFound) {
@@ -205,11 +210,13 @@ grpc::Status ZoneServiceGrpc::DeleteZone(grpc::ServerContext*,
                                          const v1::DeleteZoneRequest* request,
                                          v1::DeleteZoneResponse*) {
   const Status deleted = context_.zone_service->DeleteZone(request->id());
-  if (!deleted.ok()) return ToGrpcStatus(deleted);
+  if (!deleted.ok())
+    return ToGrpcStatus(deleted);
   // Delete is a soft delete, so mirror the inactive flag into the graph.
   if (context_.graph != nullptr) {
     auto zone = context_.zone_service->GetZone(request->id());
-    if (zone.ok()) context_.graph->UpdateZone(zone.value());
+    if (zone.ok())
+      context_.graph->UpdateZone(zone.value());
   }
   return grpc::Status::OK;
 }
@@ -231,8 +238,7 @@ grpc::Status ZoneServiceGrpc::ListZones(grpc::ServerContext*,
 
   StatusOr<std::vector<Zone>> zones = [&]() {
     if (request->has_center()) {
-      const double radius =
-          request->has_radius_m() ? request->radius_m() : 0.0;
+      const double radius = request->has_radius_m() ? request->radius_m() : 0.0;
       return context_.zone_service->QueryRadius(
           {request->center().lat(), request->center().lon()}, radius, type,
           options);
@@ -240,7 +246,8 @@ grpc::Status ZoneServiceGrpc::ListZones(grpc::ServerContext*,
     return context_.zone_service->ListZones(type, options);
   }();
 
-  if (!zones.ok()) return ToGrpcStatus(zones.status());
+  if (!zones.ok())
+    return ToGrpcStatus(zones.status());
   for (const Zone& zone : zones.value()) {
     *response->add_zones() = ToProtoZone(zone);
   }
@@ -259,10 +266,12 @@ grpc::Status ZoneServiceGrpc::UpsertNoFlyZone(
     polygon.polygon.vertices.push_back({vertex.lat(), vertex.lon()});
   }
   const Status stored = context_.zone_service->UpsertNoFlyZone(polygon);
-  if (!stored.ok()) return ToGrpcStatus(stored);
+  if (!stored.ok())
+    return ToGrpcStatus(stored);
   if (context_.graph != nullptr) {
     const Status applied = context_.graph->AddNoFlyPolygon(polygon);
-    if (!applied.ok()) return ToGrpcStatus(applied);
+    if (!applied.ok())
+      return ToGrpcStatus(applied);
   }
   return grpc::Status::OK;
 }
@@ -271,7 +280,8 @@ grpc::Status ZoneServiceGrpc::ListNoFlyZones(
     grpc::ServerContext*, const v1::ListNoFlyZonesRequest*,
     v1::ListNoFlyZonesResponse* response) {
   auto polygons = context_.zone_service->ListNoFlyZones();
-  if (!polygons.ok()) return ToGrpcStatus(polygons.status());
+  if (!polygons.ok())
+    return ToGrpcStatus(polygons.status());
   for (const NoFlyPolygon& polygon : polygons.value()) {
     v1::NoFlyZone* out = response->add_no_fly_zones();
     out->set_id(polygon.id);
@@ -303,7 +313,8 @@ grpc::Status TopologyServiceGrpc::GetPath(grpc::ServerContext*,
     return context_.graph->ShortestPath(request->from_zone_id(),
                                         request->to_zone_id());
   }();
-  if (!path.ok()) return ToGrpcStatus(path.status());
+  if (!path.ok())
+    return ToGrpcStatus(path.status());
   SetProtoPath(path.value(), response->mutable_path());
   return grpc::Status::OK;
 }
@@ -347,7 +358,8 @@ grpc::Status MissionServiceGrpc::RequestMission(
   mission_request.charge_zone_id = request->charge_zone_id();
 
   auto mission = context_.allocator->AllocateMission(mission_request);
-  if (!mission.ok()) return ToGrpcStatus(mission.status());
+  if (!mission.ok())
+    return ToGrpcStatus(mission.status());
   SetProtoMission(mission.value(), response->mutable_mission());
   return grpc::Status::OK;
 }
@@ -357,9 +369,11 @@ grpc::Status MissionServiceGrpc::StartExecution(
     v1::StartExecutionResponse* response) {
   const Status status =
       context_.allocator->StartExecution(request->mission_id());
-  if (!status.ok()) return ToGrpcStatus(status);
+  if (!status.ok())
+    return ToGrpcStatus(status);
   auto mission = context_.allocator->GetMission(request->mission_id());
-  if (!mission.ok()) return ToGrpcStatus(mission.status());
+  if (!mission.ok())
+    return ToGrpcStatus(mission.status());
   SetProtoMission(mission.value(), response->mutable_mission());
   return grpc::Status::OK;
 }
@@ -369,9 +383,11 @@ grpc::Status MissionServiceGrpc::CompleteMission(
     v1::CompleteMissionResponse* response) {
   const Status status =
       context_.allocator->CompleteMission(request->mission_id());
-  if (!status.ok()) return ToGrpcStatus(status);
+  if (!status.ok())
+    return ToGrpcStatus(status);
   auto mission = context_.allocator->GetMission(request->mission_id());
-  if (!mission.ok()) return ToGrpcStatus(mission.status());
+  if (!mission.ok())
+    return ToGrpcStatus(mission.status());
   SetProtoMission(mission.value(), response->mutable_mission());
   return grpc::Status::OK;
 }
@@ -381,18 +397,21 @@ grpc::Status MissionServiceGrpc::CancelMission(
     v1::CancelMissionResponse* response) {
   const Status status =
       context_.allocator->CancelMission(request->mission_id());
-  if (!status.ok()) return ToGrpcStatus(status);
+  if (!status.ok())
+    return ToGrpcStatus(status);
   auto mission = context_.allocator->GetMission(request->mission_id());
-  if (!mission.ok()) return ToGrpcStatus(mission.status());
+  if (!mission.ok())
+    return ToGrpcStatus(mission.status());
   SetProtoMission(mission.value(), response->mutable_mission());
   return grpc::Status::OK;
 }
 
-grpc::Status MissionServiceGrpc::GetMission(grpc::ServerContext*,
-                                            const v1::GetMissionRequest* request,
-                                            v1::GetMissionResponse* response) {
+grpc::Status MissionServiceGrpc::GetMission(
+    grpc::ServerContext*, const v1::GetMissionRequest* request,
+    v1::GetMissionResponse* response) {
   auto mission = context_.allocator->GetMission(request->mission_id());
-  if (!mission.ok()) return ToGrpcStatus(mission.status());
+  if (!mission.ok())
+    return ToGrpcStatus(mission.status());
   SetProtoMission(mission.value(), response->mutable_mission());
   return grpc::Status::OK;
 }

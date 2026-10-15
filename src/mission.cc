@@ -3,10 +3,11 @@
 #include "zonegraph/mission.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
-#include <exception>
 #include <iomanip>
 #include <sstream>
+#include <system_error>
 
 #include "zonegraph/mission_store.h"
 
@@ -83,13 +84,15 @@ Allocator::Clock Allocator::SystemClock() {
 
 Allocator::Allocator(TopologyGraph* graph, Clock clock, MissionStore* store)
     : graph_(graph), clock_(std::move(clock)), store_(store) {
-  if (!clock_) clock_ = SystemClock();
+  if (!clock_)
+    clock_ = SystemClock();
   epoch_ = clock_();
 }
 
 void Allocator::AddVehicle(const std::string& vehicle_id) {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (vehicles_.find(vehicle_id) != vehicles_.end()) return;
+  if (vehicles_.find(vehicle_id) != vehicles_.end())
+    return;
   vehicles_.insert(vehicle_id);
   free_vehicles_.insert(vehicle_id);
   UpdateDerivedStats();
@@ -157,7 +160,8 @@ void Allocator::UpdateDerivedStats() const {
   stats_.missions = missions_.size();
   std::size_t active = 0;
   for (const auto& [id, mission] : missions_) {
-    if (!IsTerminalState(mission.state)) ++active;
+    if (!IsTerminalState(mission.state))
+      ++active;
   }
   stats_.active_missions = active;
 }
@@ -194,12 +198,14 @@ MissionRecord Allocator::ToRecord(const Mission& mission) const {
 }
 
 Status Allocator::PersistInventory() {
-  if (store_ == nullptr) return Status::Ok();
+  if (store_ == nullptr)
+    return Status::Ok();
   Status status = store_->BeginTransaction();
-  if (!status.ok()) return status;
+  if (!status.ok())
+    return status;
   for (const std::string& vehicle : vehicles_) {
-    const VehicleRecord record{vehicle,
-                               free_vehicles_.find(vehicle) != free_vehicles_.end()};
+    const VehicleRecord record{
+        vehicle, free_vehicles_.find(vehicle) != free_vehicles_.end()};
     status = store_->PutVehicle(record);
     if (!status.ok()) {
       store_->RollbackTransaction();
@@ -208,8 +214,8 @@ Status Allocator::PersistInventory() {
   }
   for (const auto& [zone_id, total] : charge_slots_total_) {
     const auto it = charge_slots_free_.find(zone_id);
-    const ChargeSlotRecord record{zone_id, total,
-                                  it == charge_slots_free_.end() ? 0 : it->second};
+    const ChargeSlotRecord record{
+        zone_id, total, it == charge_slots_free_.end() ? 0 : it->second};
     status = store_->PutChargeSlots(record);
     if (!status.ok()) {
       store_->RollbackTransaction();
@@ -220,57 +226,68 @@ Status Allocator::PersistInventory() {
 }
 
 Status Allocator::PersistMission(const Mission& mission) {
-  if (store_ == nullptr) return Status::Ok();
+  if (store_ == nullptr)
+    return Status::Ok();
   Status status = store_->BeginTransaction();
-  if (!status.ok()) return status;
+  if (!status.ok())
+    return status;
   auto fail = [&](const Status& failure) {
     store_->RollbackTransaction();
     return failure;
   };
 
   status = store_->PutMission(ToRecord(mission));
-  if (!status.ok()) return fail(status);
+  if (!status.ok())
+    return fail(status);
 
   status = store_->PutIdempotency(IdempotencyEntry{
       mission.idempotency_key, mission.id, mission.payload_hash});
-  if (!status.ok()) return fail(status);
+  if (!status.ok())
+    return fail(status);
 
   for (const std::string& vehicle : vehicles_) {
-    const VehicleRecord record{vehicle,
-                               free_vehicles_.find(vehicle) != free_vehicles_.end()};
+    const VehicleRecord record{
+        vehicle, free_vehicles_.find(vehicle) != free_vehicles_.end()};
     status = store_->PutVehicle(record);
-    if (!status.ok()) return fail(status);
+    if (!status.ok())
+      return fail(status);
   }
   for (const auto& [zone_id, total] : charge_slots_total_) {
     const auto it = charge_slots_free_.find(zone_id);
-    const ChargeSlotRecord record{zone_id, total,
-                                  it == charge_slots_free_.end() ? 0 : it->second};
+    const ChargeSlotRecord record{
+        zone_id, total, it == charge_slots_free_.end() ? 0 : it->second};
     status = store_->PutChargeSlots(record);
-    if (!status.ok()) return fail(status);
+    if (!status.ok())
+      return fail(status);
   }
   return store_->CommitTransaction();
 }
 
 Status Allocator::LoadFromStore() {
-  if (store_ == nullptr) return Status::Ok();
+  if (store_ == nullptr)
+    return Status::Ok();
   std::lock_guard<std::mutex> lock(mutex_);
 
   auto vehicles = store_->ListVehicles();
-  if (!vehicles.ok()) return vehicles.status();
+  if (!vehicles.ok())
+    return vehicles.status();
   for (const VehicleRecord& record : vehicles.value()) {
     vehicles_.insert(record.id);
-    if (record.available) free_vehicles_.insert(record.id);
+    if (record.available)
+      free_vehicles_.insert(record.id);
   }
 
   auto slots = store_->ListChargeSlots();
-  if (!slots.ok()) return slots.status();
+  if (!slots.ok())
+    return slots.status();
   for (const ChargeSlotRecord& record : slots.value()) {
     charge_slots_total_[record.zone_id] = record.total;
     charge_slots_free_[record.zone_id] = record.free;
   }
 
   auto missions = store_->ListMissions();
-  if (!missions.ok()) return missions.status();
+  if (!missions.ok())
+    return missions.status();
   for (const MissionRecord& record : missions.value()) {
     Mission mission;
     mission.id = record.id;
@@ -289,25 +306,24 @@ Status Allocator::LoadFromStore() {
     mission.vehicle_held = record.vehicle_held;
     mission.charge_slot_held = record.charge_slot_held;
     missions_[mission.id] = mission;
-    std::string number = mission.id;
-    const std::size_t dash = number.rfind('-');
+    const std::size_t dash = mission.id.rfind('-');
     if (dash != std::string::npos) {
-      try {
-        next_mission_number_ =
-            std::max(next_mission_number_,
-                     static_cast<std::uint64_t>(
-                         std::stoull(number.substr(dash + 1))) + 1);
-      } catch (const std::exception&) {
-        // Ignore non-numeric ids.
+      const std::string suffix = mission.id.substr(dash + 1);
+      std::uint64_t number = 0;
+      const auto parsed =
+          std::from_chars(suffix.data(), suffix.data() + suffix.size(), number);
+      if (parsed.ec == std::errc()) {
+        next_mission_number_ = std::max(next_mission_number_, number + 1);
       }
     }
   }
 
   auto idempotency = store_->ListIdempotency();
-  if (!idempotency.ok()) return idempotency.status();
+  if (!idempotency.ok())
+    return idempotency.status();
   for (const IdempotencyEntry& entry : idempotency.value()) {
-    idempotency_[entry.key] = IdempotencyRecord{entry.mission_id,
-                                                entry.payload_hash};
+    idempotency_[entry.key] =
+        IdempotencyRecord{entry.mission_id, entry.payload_hash};
   }
 
   UpdateDerivedStats();
@@ -363,9 +379,8 @@ StatusOr<Mission> Allocator::AllocateMission(const MissionRequest& request) {
   std::string charge_zone;
   if (!request.charge_zone_id.empty()) {
     charge_zone = request.charge_zone_id;
-    const bool on_path =
-        std::find(path->zone_ids.begin(), path->zone_ids.end(), charge_zone) !=
-        path->zone_ids.end();
+    const bool on_path = std::find(path->zone_ids.begin(), path->zone_ids.end(),
+                                   charge_zone) != path->zone_ids.end();
     if (!on_path) {
       return reject_invalid("charge_zone_id '" + charge_zone +
                             "' is not on the computed mission path");
@@ -386,9 +401,9 @@ StatusOr<Mission> Allocator::AllocateMission(const MissionRequest& request) {
   if (free_vehicles_.empty()) {
     ++stats_.rejected_conflict;
     UpdateDerivedStats();
-    return StatusOr<Mission>(Status::Conflict(
-        "no vehicle available: all " + std::to_string(vehicles_.size()) +
-        " vehicles are reserved"));
+    return StatusOr<Mission>(Status::Conflict("no vehicle available: all " +
+                                              std::to_string(vehicles_.size()) +
+                                              " vehicles are reserved"));
   }
   if (needs_charge_slot) {
     const auto slot_it = charge_slots_free_.find(charge_zone);
@@ -424,7 +439,8 @@ StatusOr<Mission> Allocator::AllocateMission(const MissionRequest& request) {
 
   // ---- Commit: apply to memory, then write through in one transaction. ----
   free_vehicles_.erase(vehicle);
-  if (needs_charge_slot) charge_slots_free_[charge_zone] -= 1;
+  if (needs_charge_slot)
+    charge_slots_free_[charge_zone] -= 1;
   missions_[mission.id] = mission;
   idempotency_[request.idempotency_key] =
       IdempotencyRecord{mission.id, payload_hash};
@@ -434,13 +450,14 @@ StatusOr<Mission> Allocator::AllocateMission(const MissionRequest& request) {
   if (!persisted.ok()) {
     // Never leave a reservation visible only in memory.
     free_vehicles_.insert(vehicle);
-    if (needs_charge_slot) charge_slots_free_[charge_zone] += 1;
+    if (needs_charge_slot)
+      charge_slots_free_[charge_zone] += 1;
     missions_.erase(mission.id);
     idempotency_.erase(request.idempotency_key);
     --next_mission_number_;
     UpdateDerivedStats();
-    return StatusOr<Mission>(Status::Internal(
-        "failed to persist mission: " + persisted.message()));
+    return StatusOr<Mission>(
+        Status::Internal("failed to persist mission: " + persisted.message()));
   }
 
   ++stats_.allocated;
@@ -521,7 +538,8 @@ StatusOr<std::vector<Mission>> Allocator::ListMissions() const {
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<Mission> out;
   out.reserve(missions_.size());
-  for (const auto& [id, mission] : missions_) out.push_back(mission);
+  for (const auto& [id, mission] : missions_)
+    out.push_back(mission);
   return out;
 }
 
@@ -541,7 +559,8 @@ int Allocator::ReaperTick(TimePoint now) {
         mission.state == MissionState::kReserved && now >= mission.deadline;
     const bool stranded_execution =
         mission.state == MissionState::kExecuting && now >= mission.deadline;
-    if (!stranded_reservation && !stranded_execution) continue;
+    if (!stranded_reservation && !stranded_execution)
+      continue;
     const Status transitioned =
         ApplyTransitionLocked(mission_id, MissionState::kFailed, now);
     if (transitioned.ok()) {

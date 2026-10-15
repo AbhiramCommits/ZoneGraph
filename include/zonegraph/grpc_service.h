@@ -58,7 +58,8 @@ class TopologyServiceGrpc final : public v1::TopologyService::Service {
                        const v1::GetPathRequest* request,
                        v1::GetPathResponse* response) override;
   grpc::Status GetTopologySummary(
-      grpc::ServerContext* context, const v1::GetTopologySummaryRequest* request,
+      grpc::ServerContext* context,
+      const v1::GetTopologySummaryRequest* request,
       v1::GetTopologySummaryResponse* response) override;
 
  private:

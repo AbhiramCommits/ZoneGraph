@@ -11,10 +11,12 @@ namespace {
 constexpr std::size_t kMaxIdLength = 128;
 
 bool IsValidZoneId(const std::string& id) {
-  if (id.empty() || id.size() > kMaxIdLength) return false;
+  if (id.empty() || id.size() > kMaxIdLength)
+    return false;
   for (char c : id) {
     const unsigned char uc = static_cast<unsigned char>(c);
-    if (std::isalnum(uc) || c == '-' || c == '_' || c == '.') continue;
+    if (std::isalnum(uc) || c == '-' || c == '_' || c == '.')
+      continue;
     return false;
   }
   return true;
@@ -38,15 +40,21 @@ std::optional<ZoneType> ZoneTypeFromName(const std::string& name) {
   std::string lower;
   lower.reserve(name.size());
   for (char c : name) {
-    lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    lower.push_back(
+        static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
   }
-  if (lower == "delivery") return ZoneType::kDelivery;
-  if (lower == "charge") return ZoneType::kCharge;
-  if (lower == "pickup") return ZoneType::kPickup;
+  if (lower == "delivery")
+    return ZoneType::kDelivery;
+  if (lower == "charge")
+    return ZoneType::kCharge;
+  if (lower == "pickup")
+    return ZoneType::kPickup;
   return std::nullopt;
 }
 
-int ZoneTypeToInt(ZoneType type) { return static_cast<int>(type); }
+int ZoneTypeToInt(ZoneType type) {
+  return static_cast<int>(type);
+}
 
 std::optional<ZoneType> ZoneTypeFromInt(int value) {
   switch (value) {

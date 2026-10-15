@@ -25,9 +25,8 @@ constexpr double kMetersPerDegreeLat = 6371000.0 * kPi / 180.0;
 
 LatLon At(double east_m, double north_m) {
   const double lat = kOriginLat + north_m / kMetersPerDegreeLat;
-  const double lon =
-      kOriginLon +
-      east_m / (kMetersPerDegreeLat * std::cos(kOriginLat * kPi / 180.0));
+  const double lon = kOriginLon + east_m / (kMetersPerDegreeLat *
+                                            std::cos(kOriginLat * kPi / 180.0));
   return {lat, lon};
 }
 
@@ -65,18 +64,17 @@ class FakeClock {
 class MissionTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    graph_ = std::make_unique<TopologyGraph>(
-        ChargeChain(), std::vector<NoFlyPolygon>{}, EdgeConstraints{3000.0, 0.0});
-    allocator_ = std::make_unique<Allocator>(
-        graph_.get(), [this] { return clock_.now(); });
+    graph_ = std::make_unique<TopologyGraph>(ChargeChain(),
+                                             std::vector<NoFlyPolygon>{},
+                                             EdgeConstraints{3000.0, 0.0});
+    allocator_ = std::make_unique<Allocator>(graph_.get(),
+                                             [this] { return clock_.now(); });
     allocator_->set_reservation_ttl(std::chrono::milliseconds(1000));
     allocator_->set_execution_ttl(std::chrono::milliseconds(5000));
   }
 
-  MissionRequest Request(const std::string& key,
-                         const std::string& from = "P0",
-                         const std::string& to = "D0",
-                         double range_m = 8000.0,
+  MissionRequest Request(const std::string& key, const std::string& from = "P0",
+                         const std::string& to = "D0", double range_m = 8000.0,
                          const std::string& charge_zone = "") {
     MissionRequest request;
     request.idempotency_key = key;
@@ -138,7 +136,8 @@ TEST_F(MissionTest, EveryIllegalTransitionIsRejected) {
   // RESERVED -> COMPLETE is illegal (must go through EXECUTING).
   {
     const Status status = allocator_->CompleteMission(mission->id);
-    EXPECT_EQ(status.code(), StatusCode::kFailedPrecondition) << status.message();
+    EXPECT_EQ(status.code(), StatusCode::kFailedPrecondition)
+        << status.message();
   }
   // Starting execution twice: the second one is EXECUTING -> EXECUTING.
   ASSERT_TRUE(allocator_->StartExecution(mission->id).ok());
@@ -259,8 +258,10 @@ TEST_F(MissionTest, SameKeyDifferentPayloadIsInvalid) {
   allocator_->AddVehicle("v1");
   allocator_->SetChargeSlots("C1", 1);
 
-  ASSERT_TRUE(allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0)).ok());
-  auto conflicting = allocator_->AllocateMission(Request("k1", "P0", "D0", 8000.0));
+  ASSERT_TRUE(
+      allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0)).ok());
+  auto conflicting =
+      allocator_->AllocateMission(Request("k1", "P0", "D0", 8000.0));
   ASSERT_FALSE(conflicting.ok());
   EXPECT_EQ(conflicting.code(), StatusCode::kInvalidArgument);
   EXPECT_EQ(allocator_->Stats().rejected_invalid, 1u);
@@ -279,11 +280,9 @@ TEST_F(MissionTest, InvalidRequestsAreRejected) {
   EXPECT_EQ(
       allocator_->AllocateMission(Request("k", "ghost", "D0", 8000.0)).code(),
       StatusCode::kNotFound);
-  EXPECT_EQ(
-      allocator_->AllocateMission(Request("k", "P0", "D0", 100.0)).code(),
-      StatusCode::kNotFound);  // no hop is within 100 m
-  EXPECT_EQ(allocator_->AllocateMission(
-                Request("k", "P0", "D0", 4000.0, "D0"))
+  EXPECT_EQ(allocator_->AllocateMission(Request("k", "P0", "D0", 100.0)).code(),
+            StatusCode::kNotFound);  // no hop is within 100 m
+  EXPECT_EQ(allocator_->AllocateMission(Request("k", "P0", "D0", 4000.0, "D0"))
                 .code(),
             StatusCode::kInvalidArgument);  // not a CHARGE zone
   EXPECT_EQ(allocator_->GetMission("mission-404").code(),
@@ -347,9 +346,11 @@ TEST_F(MissionTest, StatsTrackEveryCounter) {
 
   auto first = allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0));
   ASSERT_TRUE(first.ok());
-  ASSERT_TRUE(allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0)).ok());
-  EXPECT_EQ(allocator_->AllocateMission(Request("k2", "P0", "D0", 4000.0)).code(),
-            StatusCode::kConflict);
+  ASSERT_TRUE(
+      allocator_->AllocateMission(Request("k1", "P0", "D0", 4000.0)).ok());
+  EXPECT_EQ(
+      allocator_->AllocateMission(Request("k2", "P0", "D0", 4000.0)).code(),
+      StatusCode::kConflict);
   ASSERT_TRUE(allocator_->CancelMission(first->id).ok());
   clock_.Advance(std::chrono::milliseconds(5000));
   EXPECT_EQ(allocator_->Stats().reaped, 0u);
@@ -367,19 +368,32 @@ TEST_F(MissionTest, StatsTrackEveryCounter) {
 }
 
 TEST(MissionStateMachineTest, TransitionTableIsExplicit) {
-  EXPECT_TRUE(IsLegalTransition(MissionState::kRequested, MissionState::kReserved));
-  EXPECT_TRUE(IsLegalTransition(MissionState::kRequested, MissionState::kFailed));
-  EXPECT_TRUE(IsLegalTransition(MissionState::kRequested, MissionState::kCancelled));
-  EXPECT_TRUE(IsLegalTransition(MissionState::kReserved, MissionState::kExecuting));
-  EXPECT_TRUE(IsLegalTransition(MissionState::kReserved, MissionState::kFailed));
-  EXPECT_TRUE(IsLegalTransition(MissionState::kReserved, MissionState::kCancelled));
-  EXPECT_TRUE(IsLegalTransition(MissionState::kExecuting, MissionState::kComplete));
-  EXPECT_TRUE(IsLegalTransition(MissionState::kExecuting, MissionState::kFailed));
-  EXPECT_FALSE(IsLegalTransition(MissionState::kExecuting, MissionState::kCancelled));
-  EXPECT_FALSE(IsLegalTransition(MissionState::kReserved, MissionState::kComplete));
-  EXPECT_FALSE(IsLegalTransition(MissionState::kComplete, MissionState::kFailed));
-  EXPECT_FALSE(IsLegalTransition(MissionState::kFailed, MissionState::kReserved));
-  EXPECT_FALSE(IsLegalTransition(MissionState::kCancelled, MissionState::kComplete));
+  EXPECT_TRUE(
+      IsLegalTransition(MissionState::kRequested, MissionState::kReserved));
+  EXPECT_TRUE(
+      IsLegalTransition(MissionState::kRequested, MissionState::kFailed));
+  EXPECT_TRUE(
+      IsLegalTransition(MissionState::kRequested, MissionState::kCancelled));
+  EXPECT_TRUE(
+      IsLegalTransition(MissionState::kReserved, MissionState::kExecuting));
+  EXPECT_TRUE(
+      IsLegalTransition(MissionState::kReserved, MissionState::kFailed));
+  EXPECT_TRUE(
+      IsLegalTransition(MissionState::kReserved, MissionState::kCancelled));
+  EXPECT_TRUE(
+      IsLegalTransition(MissionState::kExecuting, MissionState::kComplete));
+  EXPECT_TRUE(
+      IsLegalTransition(MissionState::kExecuting, MissionState::kFailed));
+  EXPECT_FALSE(
+      IsLegalTransition(MissionState::kExecuting, MissionState::kCancelled));
+  EXPECT_FALSE(
+      IsLegalTransition(MissionState::kReserved, MissionState::kComplete));
+  EXPECT_FALSE(
+      IsLegalTransition(MissionState::kComplete, MissionState::kFailed));
+  EXPECT_FALSE(
+      IsLegalTransition(MissionState::kFailed, MissionState::kReserved));
+  EXPECT_FALSE(
+      IsLegalTransition(MissionState::kCancelled, MissionState::kComplete));
   EXPECT_TRUE(IsTerminalState(MissionState::kComplete));
   EXPECT_TRUE(IsTerminalState(MissionState::kFailed));
   EXPECT_TRUE(IsTerminalState(MissionState::kCancelled));

@@ -178,22 +178,6 @@ if(ZONEGRAPH_BUILD_TESTS)
   enable_testing()
   include(GoogleTest)
 
-  # zonegraph_add_test(<name> LIBS <...> LABELS <...>)
-  function(zonegraph_add_test name)
-    cmake_parse_arguments(ZT "" "" "LIBS;LABELS" ${ARGN})
-    if(NOT ZT_LIBS)
-      set(ZT_LIBS zonegraph_core)
-    endif()
-    if(NOT ZT_LABELS)
-      set(ZT_LABELS unit)
-    endif()
-    add_executable(${name} tests/${name}.cc)
-    target_link_libraries(${name} PRIVATE ${ZT_LIBS} GTest::gtest_main)
-    gtest_discover_tests(${name}
-      PROPERTIES LABELS "${ZT_LABELS}"
-      DISCOVERY_MODE PRE_TEST)
-  endfunction()
-
   # zonegraph_add_test(<name> LIBS <...> LABELS <...> DEFS <...>)
   function(zonegraph_add_test name)
     cmake_parse_arguments(ZT "" "" "LIBS;LABELS;DEFS" ${ARGN})

@@ -46,8 +46,9 @@ constexpr double kRingRadiusM = 7000.0;
 constexpr double kVehicleRangeM = 9000.0;
 
 LatLon At(double east_m, double north_m) {
-  return {37.0 + north_m / kMetersPerDegreeLat,
-          -122.0 + east_m / (kMetersPerDegreeLat * std::cos(37.0 * kPi / 180.0))};
+  return {
+      37.0 + north_m / kMetersPerDegreeLat,
+      -122.0 + east_m / (kMetersPerDegreeLat * std::cos(37.0 * kPi / 180.0))};
 }
 
 // A hub and five delivery zones on a ring. Ring spacing keeps every D-D pair
@@ -70,8 +71,8 @@ TopologyGraph MakeSoakGraph() {
     Zone zone;
     zone.id = "D" + std::to_string(i);
     zone.type = ZoneType::kDelivery;
-    zone.location = At(kRingRadiusM * std::sin(angle),
-                       kRingRadiusM * std::cos(angle));
+    zone.location =
+        At(kRingRadiusM * std::sin(angle), kRingRadiusM * std::cos(angle));
     zone.capacity = 5;
     zone.charge_slots = 0;
     zone.active = true;
@@ -143,10 +144,12 @@ TEST(SoakTest, ConcurrentAllocationPreservesResourceAccounting) {
             invariant_violations.fetch_add(1);  // same vehicle held twice
           }
         }
-        if (mission.charge_slot_held) ++held_slots;
+        if (mission.charge_slot_held)
+          ++held_slots;
       }
     }
-    if (held_slots > kChargeSlots) invariant_violations.fetch_add(1);
+    if (held_slots > kChargeSlots)
+      invariant_violations.fetch_add(1);
   };
 
   auto worker = [&](int thread_index) {
@@ -174,14 +177,14 @@ TEST(SoakTest, ConcurrentAllocationPreservesResourceAccounting) {
       MissionRequest request;
       const bool idempotent_op = (op % 4 == 0);
       if (idempotent_op) {
-        const int key_index =
-            static_cast<int>(rng() % static_cast<std::uint32_t>(kIdempotentKeys));
+        const int key_index = static_cast<int>(
+            rng() % static_cast<std::uint32_t>(kIdempotentKeys));
         request.idempotency_key = "hot-key-" + std::to_string(key_index);
         request.from_zone_id = "D" + std::to_string(key_index % 5);
         request.to_zone_id = "D" + std::to_string((key_index + 1) % 5);
       } else {
-        request.idempotency_key = "unique-" + std::to_string(thread_index) + "-" +
-                                  std::to_string(op);
+        request.idempotency_key =
+            "unique-" + std::to_string(thread_index) + "-" + std::to_string(op);
         request.from_zone_id = "D" + std::to_string(rng() % 5);
         request.to_zone_id = "D" + std::to_string((rng() % 5 + 1) % 5);
       }
@@ -199,7 +202,8 @@ TEST(SoakTest, ConcurrentAllocationPreservesResourceAccounting) {
           const int key_index = std::stoi(
               request.idempotency_key.substr(std::string("hot-key-").size()));
           std::lock_guard<std::mutex> lock(ids_mutex);
-          idempotent_ids[static_cast<std::size_t>(key_index)].insert(mission->id);
+          idempotent_ids[static_cast<std::size_t>(key_index)].insert(
+              mission->id);
         }
       } else if (mission.code() == StatusCode::kConflict) {
         conflict_count.fetch_add(1);
@@ -209,27 +213,29 @@ TEST(SoakTest, ConcurrentAllocationPreservesResourceAccounting) {
         other_errors.fetch_add(1);
       }
 
-      if (op % 100 == 99) check_invariants();
+      if (op % 100 == 99)
+        check_invariants();
     }
   };
 
   std::vector<std::thread> threads;
   threads.reserve(kThreads);
   const auto start = std::chrono::steady_clock::now();
-  for (int i = 0; i < kThreads; ++i) threads.emplace_back(worker, i);
-  for (std::thread& thread : threads) thread.join();
+  for (int i = 0; i < kThreads; ++i)
+    threads.emplace_back(worker, i);
+  for (std::thread& thread : threads)
+    thread.join();
   const auto elapsed = std::chrono::steady_clock::now() - start;
 
   const int total_ops = kThreads * kOpsPerThread;
-  std::cout << "[soak] threads=" << kThreads << " ops=" << total_ops
-            << " ok=" << ok_count.load()
-            << " conflict=" << conflict_count.load()
-            << " invalid=" << invalid_count.load()
-            << " other_errors=" << other_errors.load()
-            << " max_active=" << max_active.load() << " elapsed_ms="
-            << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed)
-                   .count()
-            << "\n";
+  std::cout
+      << "[soak] threads=" << kThreads << " ops=" << total_ops
+      << " ok=" << ok_count.load() << " conflict=" << conflict_count.load()
+      << " invalid=" << invalid_count.load()
+      << " other_errors=" << other_errors.load()
+      << " max_active=" << max_active.load() << " elapsed_ms="
+      << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()
+      << "\n";
 
   EXPECT_EQ(other_errors.load(), 0) << "every rejection must be kConflict";
   EXPECT_EQ(invalid_count.load(), 0);

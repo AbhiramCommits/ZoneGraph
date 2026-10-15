@@ -54,19 +54,24 @@ double Milliseconds(std::chrono::steady_clock::duration duration) {
 
 // Nearest-rank percentile.
 double Percentile(std::vector<double> values, double percentile) {
-  if (values.empty()) return 0.0;
+  if (values.empty())
+    return 0.0;
   std::sort(values.begin(), values.end());
   const double rank = percentile / 100.0 * static_cast<double>(values.size());
   std::size_t index = static_cast<std::size_t>(std::ceil(rank));
-  if (index == 0) index = 1;
-  if (index > values.size()) index = values.size();
+  if (index == 0)
+    index = 1;
+  if (index > values.size())
+    index = values.size();
   return values[index - 1];
 }
 
 double Mean(const std::vector<double>& values) {
-  if (values.empty()) return 0.0;
+  if (values.empty())
+    return 0.0;
   double total = 0.0;
-  for (double value : values) total += value;
+  for (double value : values)
+    total += value;
   return total / static_cast<double>(values.size());
 }
 
@@ -124,13 +129,15 @@ ScaleResult RunScale(int zone_count, int polygon_count, std::uint64_t seed) {
   for (int query = 0; query < kQueryCount; ++query) {
     int from = pick(rng);
     int to = pick(rng);
-    if (from == to) to = (to + 1) % zone_count;
+    if (from == to)
+      to = (to + 1) % zone_count;
     const auto start = std::chrono::steady_clock::now();
     auto path = graph.ShortestPath(zones[static_cast<std::size_t>(from)].id,
                                    zones[static_cast<std::size_t>(to)].id);
     const auto end = std::chrono::steady_clock::now();
     shortest.push_back(Milliseconds(end - start));
-    if (path.ok()) ++result.shortest_found;
+    if (path.ok())
+      ++result.shortest_found;
   }
   result.shortest_queries = kQueryCount;
   result.shortest_p50 = Percentile(shortest, 50.0);
@@ -143,14 +150,16 @@ ScaleResult RunScale(int zone_count, int polygon_count, std::uint64_t seed) {
   for (int query = 0; query < kQueryCount; ++query) {
     int from = pick(rng);
     int to = pick(rng);
-    if (from == to) to = (to + 1) % zone_count;
+    if (from == to)
+      to = (to + 1) % zone_count;
     const auto start = std::chrono::steady_clock::now();
     auto path = graph.FeasiblePathWithCharging(
         zones[static_cast<std::size_t>(from)].id,
         zones[static_cast<std::size_t>(to)].id, kVehicleRangeM);
     const auto end = std::chrono::steady_clock::now();
     charge.push_back(Milliseconds(end - start));
-    if (path.ok()) ++result.charge_found;
+    if (path.ok())
+      ++result.charge_found;
   }
   result.charge_queries = kQueryCount;
   result.charge_p50 = Percentile(charge, 50.0);
@@ -211,7 +220,8 @@ std::string BuildMarkdown(const std::vector<ScaleResult>& results) {
        << " | " << FormatDouble(r.charge_mean, 3) << " |\n";
   }
   os << "\nPeak RSS delta is measured with `getrusage(RUSAGE_SELF).ru_maxrss` "
-        "around the graph construction and is a high-water-mark difference, not "
+        "around the graph construction and is a high-water-mark difference, "
+        "not "
         "an exact heap accounting.\n";
   return os.str();
 }

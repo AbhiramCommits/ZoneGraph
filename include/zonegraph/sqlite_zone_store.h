@@ -22,7 +22,8 @@ class SqliteZoneStore : public ZoneStore {
  public:
   // Opens (creating if needed) the database at `path`. Pass ":memory:" for an
   // ephemeral database.
-  static StatusOr<std::unique_ptr<SqliteZoneStore>> Open(const std::string& path);
+  static StatusOr<std::unique_ptr<SqliteZoneStore>> Open(
+      const std::string& path);
 
   ~SqliteZoneStore() override;
 

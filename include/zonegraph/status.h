@@ -7,6 +7,7 @@
 #ifndef ZONEGRAPH_STATUS_H_
 #define ZONEGRAPH_STATUS_H_
 
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <utility>
@@ -86,15 +87,18 @@ class StatusOr {
   const Status& status() const { return status_; }
 
   const T& value() const& {
-    CheckHasValue();
+    if (!value_.has_value())
+      std::abort();
     return *value_;
   }
   T& value() & {
-    CheckHasValue();
+    if (!value_.has_value())
+      std::abort();
     return *value_;
   }
   T&& value() && {
-    CheckHasValue();
+    if (!value_.has_value())
+      std::abort();
     return std::move(*value_);
   }
 
@@ -109,18 +113,14 @@ class StatusOr {
   }
 
  private:
-  void CheckHasValue() const {
-    if (!value_.has_value()) {
-      std::abort();
-    }
-  }
-
   std::optional<T> value_;
   Status status_;
 };
 
 // Convenience constructors used heavily in tests.
-inline Status OkStatus() { return Status::Ok(); }
+inline Status OkStatus() {
+  return Status::Ok();
+}
 
 }  // namespace zonegraph
 

@@ -7,10 +7,12 @@
 namespace zonegraph {
 
 StatusOr<Zone> ZoneService::CreateZone(const Zone& zone) {
-  const Status validation = ValidateZone(zone);
-  if (!validation.ok()) return validation;
-  const Status created = store_->Create(zone);
-  if (!created.ok()) return created;
+  Status validation = ValidateZone(zone);
+  if (!validation.ok())
+    return validation;
+  Status created = store_->Create(zone);
+  if (!created.ok())
+    return created;
   return zone;
 }
 
@@ -22,8 +24,9 @@ StatusOr<Zone> ZoneService::GetZone(const std::string& id) {
 }
 
 Status ZoneService::UpdateZone(const Zone& zone) {
-  const Status validation = ValidateZone(zone);
-  if (!validation.ok()) return validation;
+  Status validation = ValidateZone(zone);
+  if (!validation.ok())
+    return validation;
   return store_->Update(zone);
 }
 
@@ -54,11 +57,14 @@ StatusOr<std::vector<Zone>> ZoneService::QueryRadius(
     return Status::InvalidArgument("radius_m must be a positive number");
   }
   auto zones = store_->ListWithinRadius(center, radius_m, options);
-  if (!zones.ok()) return zones.status();
-  if (!type.has_value()) return zones;
+  if (!zones.ok())
+    return zones.status();
+  if (!type.has_value())
+    return zones;
   std::vector<Zone> filtered;
   for (const Zone& zone : zones.value()) {
-    if (zone.type == *type) filtered.push_back(zone);
+    if (zone.type == *type)
+      filtered.push_back(zone);
   }
   return filtered;
 }
@@ -73,8 +79,7 @@ Status ZoneService::UpsertNoFlyZone(const NoFlyPolygon& polygon) {
   }
   for (const LatLon& vertex : polygon.polygon.vertices) {
     if (!IsValid(vertex)) {
-      return Status::InvalidArgument(
-          "no-fly polygon vertex is out of range");
+      return Status::InvalidArgument("no-fly polygon vertex is out of range");
     }
   }
   return store_->UpsertNoFlyPolygon(polygon);

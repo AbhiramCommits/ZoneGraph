@@ -29,7 +29,9 @@ struct Backend {
   std::function<std::unique_ptr<MissionStore>()> make;
 };
 
-void PrintTo(const Backend& backend, std::ostream* os) { *os << backend.name; }
+void PrintTo(const Backend& backend, std::ostream* os) {
+  *os << backend.name;
+}
 
 std::string BackendName(const ::testing::TestParamInfo<Backend>& info) {
   return info.param.name;

@@ -160,7 +160,8 @@ TEST_P(ZoneStoreTest, ListByTypeFilters) {
 // 111.32 km per degree of latitude so the expected answer is exact by hand.
 TEST_P(ZoneStoreTest, RadiusQueryMatchesHandComputedSet) {
   const LatLon center{37.7749, -122.4194};
-  ASSERT_TRUE(Create("z-center", ZoneType::kDelivery, center.lat, center.lon).ok());
+  ASSERT_TRUE(
+      Create("z-center", ZoneType::kDelivery, center.lat, center.lon).ok());
   // +0.005 deg lat ~= 556 m -> inside a 1000 m radius.
   ASSERT_TRUE(Create("z-near", ZoneType::kDelivery, 37.7799, -122.4194).ok());
   // +0.01 deg lon ~= 880 m at this latitude -> inside.
@@ -175,7 +176,8 @@ TEST_P(ZoneStoreTest, RadiusQueryMatchesHandComputedSet) {
   auto zones = store_->ListWithinRadius(center, 1000.0);
   ASSERT_TRUE(zones.ok());
   std::vector<std::string> ids;
-  for (const Zone& z : zones.value()) ids.push_back(z.id);
+  for (const Zone& z : zones.value())
+    ids.push_back(z.id);
   const std::vector<std::string> expected = {"z-center", "z-east", "z-near"};
   EXPECT_EQ(ids, expected);
 
@@ -184,7 +186,8 @@ TEST_P(ZoneStoreTest, RadiusQueryMatchesHandComputedSet) {
   auto with_inactive = store_->ListWithinRadius(center, 1000.0, all);
   ASSERT_TRUE(with_inactive.ok());
   ids.clear();
-  for (const Zone& z : with_inactive.value()) ids.push_back(z.id);
+  for (const Zone& z : with_inactive.value())
+    ids.push_back(z.id);
   const std::vector<std::string> expected_all = {"z-center", "z-east",
                                                  "z-inactive", "z-near"};
   EXPECT_EQ(ids, expected_all);

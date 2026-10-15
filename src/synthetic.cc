@@ -27,24 +27,24 @@ SyntheticNetwork GenerateSyntheticNetwork(const SyntheticOptions& options) {
   std::mt19937_64 rng(options.seed);
 
   const double side_km =
-      options.side_km > 0.0 ? options.side_km
-                            : 0.5 * std::sqrt(static_cast<double>(
-                                        options.zone_count));
+      options.side_km > 0.0
+          ? options.side_km
+          : 0.5 * std::sqrt(static_cast<double>(options.zone_count));
   const double half_lat = side_km / 2.0 / (kMetersPerDegreeLat / 1000.0);
   const double cos_lat = std::cos(options.center.lat * kPi / 180.0);
   const double half_lon =
       side_km / 2.0 / (kMetersPerDegreeLat / 1000.0 * std::max(0.01, cos_lat));
 
-  std::uniform_real_distribution<double> lat_dist(options.center.lat - half_lat,
-                                                  options.center.lat + half_lat);
-  std::uniform_real_distribution<double> lon_dist(options.center.lon - half_lon,
-                                                  options.center.lon + half_lon);
+  std::uniform_real_distribution<double> lat_dist(
+      options.center.lat - half_lat, options.center.lat + half_lat);
+  std::uniform_real_distribution<double> lon_dist(
+      options.center.lon - half_lon, options.center.lon + half_lon);
   std::uniform_real_distribution<double> unit(0.0, 1.0);
   std::uniform_int_distribution<int> capacity_dist(1, 5);
   std::uniform_int_distribution<int> slots_dist(1, 4);
 
-  const int id_width = std::max(6, static_cast<int>(
-                                      std::to_string(options.zone_count).size()));
+  const int id_width =
+      std::max(6, static_cast<int>(std::to_string(options.zone_count).size()));
 
   network.zones.reserve(static_cast<std::size_t>(options.zone_count));
   for (int i = 0; i < options.zone_count; ++i) {

@@ -73,7 +73,8 @@ void PrintStatus(const grpc::Status& status, const std::string& what) {
 }
 
 int RunDemo(const std::string& target) {
-  auto channel = grpc::CreateChannel(target, grpc::InsecureChannelCredentials());
+  auto channel =
+      grpc::CreateChannel(target, grpc::InsecureChannelCredentials());
   auto zone_stub = v1::ZoneService::NewStub(channel);
   auto topology_stub = v1::TopologyService::NewStub(channel);
   auto mission_stub = v1::MissionService::NewStub(channel);
@@ -93,15 +94,16 @@ int RunDemo(const std::string& target) {
     *request.mutable_zone() = zone;
     v1::CreateZoneResponse response;
     grpc::ClientContext call;
-    const grpc::Status status = zone_stub->CreateZone(&call, request, &response);
-    if (!status.ok() && status.error_code() != grpc::StatusCode::ALREADY_EXISTS) {
+    const grpc::Status status =
+        zone_stub->CreateZone(&call, request, &response);
+    if (!status.ok() &&
+        status.error_code() != grpc::StatusCode::ALREADY_EXISTS) {
       PrintStatus(status, "CreateZone(" + zone.id() + ")");
       return 1;
     }
-    std::cout << "  " << zone.id() << " created at ("
-              << std::fixed << std::setprecision(6)
-              << zone.location().lat() << ", " << zone.location().lon()
-              << ")\n";
+    std::cout << "  " << zone.id() << " created at (" << std::fixed
+              << std::setprecision(6) << zone.location().lat() << ", "
+              << zone.location().lon() << ")\n";
   }
 
   std::cout << "\n== Listing zones ==\n";
@@ -150,14 +152,16 @@ int RunDemo(const std::string& target) {
     request.set_vehicle_range_m(kRangeM);
     v1::GetPathResponse response;
     grpc::ClientContext call;
-    const grpc::Status status = topology_stub->GetPath(&call, request, &response);
+    const grpc::Status status =
+        topology_stub->GetPath(&call, request, &response);
     if (!status.ok()) {
       PrintStatus(status, "GetPath");
       return 1;
     }
     std::cout << "  ";
     for (int i = 0; i < response.path().zone_ids_size(); ++i) {
-      if (i != 0) std::cout << " -> ";
+      if (i != 0)
+        std::cout << " -> ";
       std::cout << response.path().zone_ids(i);
     }
     std::cout << "\n  total_distance_m=" << std::fixed << std::setprecision(1)
@@ -188,7 +192,8 @@ int RunDemo(const std::string& target) {
               << " charge_zone=" << response.mission().charge_zone_id()
               << " path=";
     for (int i = 0; i < response.mission().path().zone_ids_size(); ++i) {
-      if (i != 0) std::cout << "->";
+      if (i != 0)
+        std::cout << "->";
       std::cout << response.mission().path().zone_ids(i);
     }
     std::cout << "\n";
@@ -211,7 +216,8 @@ int RunDemo(const std::string& target) {
     }
     std::cout << "  replayed -> " << response.mission().id()
               << " (same mission: "
-              << (response.mission().id() == mission_id ? "yes" : "NO") << ")\n";
+              << (response.mission().id() == mission_id ? "yes" : "NO")
+              << ")\n";
   }
 
   std::cout << "\n== Starting execution ==\n";
@@ -251,7 +257,8 @@ int RunDemo(const std::string& target) {
     v1::GetStatsRequest request;
     v1::GetStatsResponse response;
     grpc::ClientContext call;
-    const grpc::Status status = mission_stub->GetStats(&call, request, &response);
+    const grpc::Status status =
+        mission_stub->GetStats(&call, request, &response);
     if (!status.ok()) {
       PrintStatus(status, "GetStats");
       return 1;
@@ -303,7 +310,8 @@ int main(int argc, char** argv) {
     }
   }
 
-  if (command == "demo") return RunDemo(server);
+  if (command == "demo")
+    return RunDemo(server);
   std::cerr << "unknown command: " << command << "\n";
   PrintUsage(argv[0]);
   return 1;

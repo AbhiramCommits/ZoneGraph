@@ -27,13 +27,16 @@ double Cross(LatLon o, LatLon a, LatLon b) {
 // Sign with a tolerance band so that nearly-collinear points are treated as
 // collinear, which keeps corner-grazing segments from being reported.
 int OrientationSign(double cross, double eps) {
-  if (cross > eps) return 1;
-  if (cross < -eps) return -1;
+  if (cross > eps)
+    return 1;
+  if (cross < -eps)
+    return -1;
   return 0;
 }
 
 bool OnSegment(LatLon a, LatLon b, LatLon p, double eps) {
-  if (OrientationSign(Cross(a, b, p), eps) != 0) return false;
+  if (OrientationSign(Cross(a, b, p), eps) != 0)
+    return false;
   return p.lon >= std::min(a.lon, b.lon) - eps &&
          p.lon <= std::max(a.lon, b.lon) + eps &&
          p.lat >= std::min(a.lat, b.lat) - eps &&
@@ -53,8 +56,10 @@ bool ProperlyCrosses(LatLon p1, LatLon p2, LatLon p3, LatLon p4, double eps) {
 }  // namespace
 
 bool IsValid(const LatLon& p) {
-  if (std::isnan(p.lat) || std::isnan(p.lon)) return false;
-  if (!std::isfinite(p.lat) || !std::isfinite(p.lon)) return false;
+  if (std::isnan(p.lat) || std::isnan(p.lon))
+    return false;
+  if (!std::isfinite(p.lat) || !std::isfinite(p.lon))
+    return false;
   return p.lat >= -90.0 && p.lat <= 90.0 && p.lon >= -180.0 && p.lon <= 180.0;
 }
 
@@ -65,15 +70,16 @@ double HaversineMeters(LatLon a, LatLon b) {
   const double dlon = (b.lon - a.lon) * kDegToRad;
   const double sin_dlat = std::sin(dlat / 2.0);
   const double sin_dlon = std::sin(dlon / 2.0);
-  const double h =
-      sin_dlat * sin_dlat + std::cos(lat1) * std::cos(lat2) * sin_dlon * sin_dlon;
+  const double h = sin_dlat * sin_dlat +
+                   std::cos(lat1) * std::cos(lat2) * sin_dlon * sin_dlon;
   const double c = 2.0 * std::asin(std::min(1.0, std::sqrt(h)));
   return kEarthRadiusM * c;
 }
 
 BoundingBox Bounds(const Polygon& polygon) {
   BoundingBox box;
-  if (polygon.vertices.empty()) return box;
+  if (polygon.vertices.empty())
+    return box;
   box.min_lat = box.max_lat = polygon.vertices.front().lat;
   box.min_lon = box.max_lon = polygon.vertices.front().lon;
   for (const auto& v : polygon.vertices) {
@@ -115,13 +121,14 @@ bool BoundsOverlap(const BoundingBox& a, const BoundingBox& b) {
 }
 
 bool BoundsContain(const BoundingBox& box, LatLon p) {
-  return p.lat >= box.min_lat && p.lat <= box.max_lat &&
-         p.lon >= box.min_lon && p.lon <= box.max_lon;
+  return p.lat >= box.min_lat && p.lat <= box.max_lat && p.lon >= box.min_lon &&
+         p.lon <= box.max_lon;
 }
 
 bool Contains(const Polygon& polygon, LatLon p) {
   const std::size_t n = polygon.vertices.size();
-  if (n < 3) return false;
+  if (n < 3)
+    return false;
   bool inside = false;
   for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
     const LatLon& vi = polygon.vertices[i];
@@ -131,7 +138,8 @@ bool Contains(const Polygon& polygon, LatLon p) {
       const double denom = (vj.lat - vi.lat);
       if (denom != 0.0) {
         const double x = (vj.lon - vi.lon) * (p.lat - vi.lat) / denom + vi.lon;
-        if (p.lon < x) inside = !inside;
+        if (p.lon < x)
+          inside = !inside;
       }
     }
   }
@@ -140,19 +148,23 @@ bool Contains(const Polygon& polygon, LatLon p) {
 
 bool SegmentIntersects(const Polygon& polygon, LatLon a, LatLon b) {
   const std::size_t n = polygon.vertices.size();
-  if (n < 3) return false;
+  if (n < 3)
+    return false;
 
   // Cheap rejection using bounding boxes first.
   const BoundingBox sb = BoundsOfSegment(a, b);
-  if (!BoundsOverlap(sb, Bounds(polygon))) return false;
+  if (!BoundsOverlap(sb, Bounds(polygon)))
+    return false;
 
-  if (Contains(polygon, a) || Contains(polygon, b)) return true;
+  if (Contains(polygon, a) || Contains(polygon, b))
+    return true;
 
   const double eps = 1e-12;
   for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
     const LatLon& p3 = polygon.vertices[j];
     const LatLon& p4 = polygon.vertices[i];
-    if (ProperlyCrosses(a, b, p3, p4, eps)) return true;
+    if (ProperlyCrosses(a, b, p3, p4, eps))
+      return true;
   }
   (void)OnSegment;  // retained for boundary diagnostics / future use
   return false;

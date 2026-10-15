@@ -1,8 +1,112 @@
-# Placeholder workflow. The full CI matrix is added in a later step.
 name: ci
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CTEST_OUTPUT_ON_FAILURE: 1
+
 jobs:
-  placeholder:
+  build-and-test:
+    name: build + tests (${{ matrix.compiler }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config \
+            libsqlite3-dev \
+            libgrpc++-dev protobuf-compiler-grpc libprotobuf-dev
+
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Unit and integration tests
+        run: ctest --test-dir build -LE "soak|bench" --output-on-failure
+
+      - name: Concurrency soak test
+        run: ctest --test-dir build -L soak --output-on-failure
+
+  sanitizers:
+    name: sanitizers (${{ matrix.kind }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: asan-ubsan
+            flags: -DZONEGRAPH_ENABLE_ASAN=ON
+            label: "!soak"
+          - kind: tsan
+            flags: -DZONEGRAPH_ENABLE_TSAN=ON
+            label: soak
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config libsqlite3-dev
+
+      - name: Configure
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DZONEGRAPH_ENABLE_GRPC=OFF ${{ matrix.flags }}
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Run
+        run: |
+          if [ "${{ matrix.kind }}" = "tsan" ]; then
+            ctest --test-dir build -L soak --output-on-failure
+          else
+            ctest --test-dir build -LE "soak|bench" --output-on-failure
+            ctest --test-dir build -L soak --output-on-failure
+          fi
+
+  lint:
+    name: format + clang-tidy
     runs-on: ubuntu-latest
     steps:
-      - run: echo "CI configured in a later step"
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config libsqlite3-dev \
+            clang-format clang-tidy
+
+      - name: clang-format check
+        run: tools/format.sh --check
+
+      - name: clang-tidy
+        env:
+          ZONEGRAPH_ENABLE_GRPC: "OFF"
+        run: tools/lint.sh

@@ -79,7 +79,8 @@ int main(int argc, char** argv) {
       }
     }
     for (const zonegraph::NoFlyPolygon& polygon : network.polygons) {
-      const zonegraph::Status status = store.value()->UpsertNoFlyPolygon(polygon);
+      const zonegraph::Status status =
+          store.value()->UpsertNoFlyPolygon(polygon);
       if (!status.ok()) {
         std::cerr << "polygon " << polygon.id << ": " << status.ToString()
                   << "\n";
@@ -102,7 +103,8 @@ int main(int argc, char** argv) {
     }
   }
   if (format == "polygons" || format == "csv") {
-    if (format == "csv") std::cout << '\n';
+    if (format == "csv")
+      std::cout << '\n';
     std::cout << "polygon_id,vertex_index,lat,lon\n";
     for (const zonegraph::NoFlyPolygon& polygon : network.polygons) {
       for (std::size_t i = 0; i < polygon.polygon.vertices.size(); ++i) {

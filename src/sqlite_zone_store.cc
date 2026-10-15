@@ -5,6 +5,7 @@
 #include <sqlite3.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cstdlib>
 #include <iomanip>
 #include <sstream>
@@ -30,7 +31,8 @@ class Stmt {
     }
   }
   ~Stmt() {
-    if (stmt_ != nullptr) sqlite3_finalize(stmt_);
+    if (stmt_ != nullptr)
+      sqlite3_finalize(stmt_);
   }
   Stmt(const Stmt&) = delete;
   Stmt& operator=(const Stmt&) = delete;
@@ -55,13 +57,15 @@ class Stmt {
   bool Row() { return sqlite3_step(stmt_) == SQLITE_ROW; }
   Status Done() {
     const int rc = sqlite3_step(stmt_);
-    if (rc == SQLITE_DONE) return Status::Ok();
+    if (rc == SQLITE_DONE)
+      return Status::Ok();
     return SqliteStatus(db_, "statement failed");
   }
 
   std::string Text(int index) const {
     const unsigned char* text = sqlite3_column_text(stmt_, index);
-    return text != nullptr ? reinterpret_cast<const char*>(text) : std::string();
+    return text != nullptr ? reinterpret_cast<const char*>(text)
+                           : std::string();
   }
   int Int(int index) const { return sqlite3_column_int(stmt_, index); }
   double Double(int index) const { return sqlite3_column_double(stmt_, index); }
@@ -74,17 +78,17 @@ class Stmt {
 // BEGIN IMMEDIATE / COMMIT / ROLLBACK on scope exit.
 class Transaction {
  public:
-  explicit Transaction(sqlite3* db) : db_(db) {
-    Exec(db_, "BEGIN IMMEDIATE");
-  }
+  explicit Transaction(sqlite3* db) : db_(db) { Exec(db_, "BEGIN IMMEDIATE"); }
   ~Transaction() {
-    if (!committed_) Exec(db_, "ROLLBACK");
+    if (!committed_)
+      Exec(db_, "ROLLBACK");
   }
   Transaction(const Transaction&) = delete;
   Transaction& operator=(const Transaction&) = delete;
 
   Status Commit() {
-    if (Exec(db_, "COMMIT") != SQLITE_OK) return SqliteStatus(db_, "commit failed");
+    if (Exec(db_, "COMMIT") != SQLITE_OK)
+      return SqliteStatus(db_, "commit failed");
     committed_ = true;
     return Status::Ok();
   }
@@ -94,8 +98,9 @@ class Transaction {
   bool committed_ = false;
 };
 
-const char* kZoneSelect = "SELECT id, type, lat, lon, capacity, charge_slots, "
-                          "active FROM zones";
+const char* kZoneSelect =
+    "SELECT id, type, lat, lon, capacity, charge_slots, "
+    "active FROM zones";
 
 Zone RowToZone(Stmt& stmt) {
   Zone zone;
@@ -113,7 +118,8 @@ std::string EncodePolygon(const Polygon& polygon) {
   std::ostringstream os;
   os << std::setprecision(17);
   for (std::size_t i = 0; i < polygon.vertices.size(); ++i) {
-    if (i != 0) os << ' ';
+    if (i != 0)
+      os << ' ';
     os << polygon.vertices[i].lat << ',' << polygon.vertices[i].lon;
   }
   return os.str();
@@ -125,7 +131,8 @@ Polygon DecodePolygon(const std::string& encoded) {
   std::string token;
   while (is >> token) {
     const std::size_t comma = token.find(',');
-    if (comma == std::string::npos) continue;
+    if (comma == std::string::npos)
+      continue;
     LatLon vertex;
     vertex.lat = std::strtod(token.substr(0, comma).c_str(), nullptr);
     vertex.lon = std::strtod(token.substr(comma + 1).c_str(), nullptr);
@@ -144,7 +151,8 @@ StatusOr<std::unique_ptr<SqliteZoneStore>> SqliteZoneStore::Open(
   if (rc != SQLITE_OK) {
     const std::string message =
         db != nullptr ? sqlite3_errmsg(db) : "unknown error";
-    if (db != nullptr) sqlite3_close(db);
+    if (db != nullptr)
+      sqlite3_close(db);
     return Status::Internal("failed to open sqlite database '" + path +
                             "': " + message);
   }
@@ -159,7 +167,8 @@ StatusOr<std::unique_ptr<SqliteZoneStore>> SqliteZoneStore::Open(
 }
 
 SqliteZoneStore::~SqliteZoneStore() {
-  if (db_ != nullptr) sqlite3_close(db_);
+  if (db_ != nullptr)
+    sqlite3_close(db_);
 }
 
 Status SqliteZoneStore::Migrate() {
@@ -191,22 +200,33 @@ Status SqliteZoneStore::Migrate() {
   int version = 0;
   {
     Stmt stmt(db_, "SELECT value FROM meta WHERE key = 'schema_version'");
-    if (!stmt.valid()) return SqliteStatus(db_, "cannot read schema_version");
-    if (stmt.Row()) version = std::atoi(stmt.Text(0).c_str());
+    if (!stmt.valid())
+      return SqliteStatus(db_, "cannot read schema_version");
+    if (stmt.Row()) {
+      const std::string text = stmt.Text(0);
+      int parsed = 0;
+      const auto result =
+          std::from_chars(text.data(), text.data() + text.size(), parsed);
+      if (result.ec == std::errc())
+        version = parsed;
+    }
   }
   if (version == 0) {
-    Stmt insert(db_,
-                "INSERT OR REPLACE INTO meta(key, value) VALUES('schema_version', ?)");
-    if (!insert.valid()) return SqliteStatus(db_, "cannot write schema_version");
+    Stmt insert(
+        db_,
+        "INSERT OR REPLACE INTO meta(key, value) VALUES('schema_version', ?)");
+    if (!insert.valid())
+      return SqliteStatus(db_, "cannot write schema_version");
     insert.BindText(1, std::to_string(kSchemaVersion));
-    const Status status = insert.Done();
-    if (!status.ok()) return status;
+    Status status = insert.Done();
+    if (!status.ok())
+      return status;
     version = kSchemaVersion;
   } else if (version > kSchemaVersion) {
-    return Status::FailedPrecondition(
-        "database schema version " + std::to_string(version) +
-        " is newer than this binary supports (" +
-        std::to_string(kSchemaVersion) + ")");
+    return Status::FailedPrecondition("database schema version " +
+                                      std::to_string(version) +
+                                      " is newer than this binary supports (" +
+                                      std::to_string(kSchemaVersion) + ")");
   }
   schema_version_ = version;
   return Status::Ok();
@@ -217,7 +237,8 @@ Status SqliteZoneStore::Create(const Zone& zone) {
   Transaction txn(db_);
   {
     Stmt check(db_, "SELECT 1 FROM zones WHERE id = ?");
-    if (!check.valid()) return SqliteStatus(db_, "create prepare failed");
+    if (!check.valid())
+      return SqliteStatus(db_, "create prepare failed");
     check.BindText(1, zone.id);
     if (check.Row()) {
       return Status::AlreadyExists("zone already exists: " + zone.id);
@@ -226,7 +247,8 @@ Status SqliteZoneStore::Create(const Zone& zone) {
   Stmt insert(db_,
               "INSERT INTO zones(id, type, lat, lon, capacity, charge_slots, "
               "active) VALUES(?, ?, ?, ?, ?, ?, ?)");
-  if (!insert.valid()) return SqliteStatus(db_, "create prepare failed");
+  if (!insert.valid())
+    return SqliteStatus(db_, "create prepare failed");
   insert.BindText(1, zone.id)
       .BindInt(2, ZoneTypeToInt(zone.type))
       .BindDouble(3, zone.location.lat)
@@ -234,17 +256,20 @@ Status SqliteZoneStore::Create(const Zone& zone) {
       .BindInt(5, zone.capacity)
       .BindInt(6, zone.charge_slots)
       .BindInt(7, zone.active ? 1 : 0);
-  const Status status = insert.Done();
-  if (!status.ok()) return status;
+  Status status = insert.Done();
+  if (!status.ok())
+    return status;
   return txn.Commit();
 }
 
 StatusOr<Zone> SqliteZoneStore::Get(const std::string& id) const {
   std::lock_guard<std::mutex> lock(mutex_);
   Stmt stmt(db_, std::string(kZoneSelect) + " WHERE id = ?");
-  if (!stmt.valid()) return SqliteStatus(db_, "get prepare failed");
+  if (!stmt.valid())
+    return SqliteStatus(db_, "get prepare failed");
   stmt.BindText(1, id);
-  if (!stmt.Row()) return Status::NotFound("no such zone: " + id);
+  if (!stmt.Row())
+    return Status::NotFound("no such zone: " + id);
   return RowToZone(stmt);
 }
 
@@ -253,14 +278,17 @@ Status SqliteZoneStore::Update(const Zone& zone) {
   Transaction txn(db_);
   {
     Stmt check(db_, "SELECT 1 FROM zones WHERE id = ?");
-    if (!check.valid()) return SqliteStatus(db_, "update prepare failed");
+    if (!check.valid())
+      return SqliteStatus(db_, "update prepare failed");
     check.BindText(1, zone.id);
-    if (!check.Row()) return Status::NotFound("no such zone: " + zone.id);
+    if (!check.Row())
+      return Status::NotFound("no such zone: " + zone.id);
   }
   Stmt update(db_,
               "UPDATE zones SET type = ?, lat = ?, lon = ?, capacity = ?, "
               "charge_slots = ?, active = ? WHERE id = ?");
-  if (!update.valid()) return SqliteStatus(db_, "update prepare failed");
+  if (!update.valid())
+    return SqliteStatus(db_, "update prepare failed");
   update.BindInt(1, ZoneTypeToInt(zone.type))
       .BindDouble(2, zone.location.lat)
       .BindDouble(3, zone.location.lon)
@@ -268,8 +296,9 @@ Status SqliteZoneStore::Update(const Zone& zone) {
       .BindInt(5, zone.charge_slots)
       .BindInt(6, zone.active ? 1 : 0)
       .BindText(7, zone.id);
-  const Status status = update.Done();
-  if (!status.ok()) return status;
+  Status status = update.Done();
+  if (!status.ok())
+    return status;
   return txn.Commit();
 }
 
@@ -277,10 +306,12 @@ Status SqliteZoneStore::Delete(const std::string& id) {
   std::lock_guard<std::mutex> lock(mutex_);
   Transaction txn(db_);
   Stmt update(db_, "UPDATE zones SET active = 0 WHERE id = ?");
-  if (!update.valid()) return SqliteStatus(db_, "delete prepare failed");
+  if (!update.valid())
+    return SqliteStatus(db_, "delete prepare failed");
   update.BindText(1, id);
-  const Status status = update.Done();
-  if (!status.ok()) return status;
+  Status status = update.Done();
+  if (!status.ok())
+    return status;
   if (sqlite3_changes(db_) == 0) {
     return Status::NotFound("no such zone: " + id);
   }
@@ -291,13 +322,16 @@ StatusOr<std::vector<Zone>> SqliteZoneStore::ListByType(
     ZoneType type, const ListOptions& options) const {
   std::lock_guard<std::mutex> lock(mutex_);
   std::string sql = std::string(kZoneSelect) + " WHERE type = ?";
-  if (!options.include_inactive) sql += " AND active = 1";
+  if (!options.include_inactive)
+    sql += " AND active = 1";
   sql += " ORDER BY id";
   Stmt stmt(db_, sql);
-  if (!stmt.valid()) return SqliteStatus(db_, "list prepare failed");
+  if (!stmt.valid())
+    return SqliteStatus(db_, "list prepare failed");
   stmt.BindInt(1, ZoneTypeToInt(type));
   std::vector<Zone> out;
-  while (stmt.Row()) out.push_back(RowToZone(stmt));
+  while (stmt.Row())
+    out.push_back(RowToZone(stmt));
   return out;
 }
 
@@ -305,12 +339,15 @@ StatusOr<std::vector<Zone>> SqliteZoneStore::ListAll(
     const ListOptions& options) const {
   std::lock_guard<std::mutex> lock(mutex_);
   std::string sql = kZoneSelect;
-  if (!options.include_inactive) sql += " WHERE active = 1";
+  if (!options.include_inactive)
+    sql += " WHERE active = 1";
   sql += " ORDER BY id";
   Stmt stmt(db_, sql);
-  if (!stmt.valid()) return SqliteStatus(db_, "list prepare failed");
+  if (!stmt.valid())
+    return SqliteStatus(db_, "list prepare failed");
   std::vector<Zone> out;
-  while (stmt.Row()) out.push_back(RowToZone(stmt));
+  while (stmt.Row())
+    out.push_back(RowToZone(stmt));
   return out;
 }
 
@@ -320,10 +357,12 @@ StatusOr<std::vector<Zone>> SqliteZoneStore::ListWithinRadius(
   const BoundingBox box = BoundingBoxAround(center, radius_m);
   std::string sql = std::string(kZoneSelect) +
                     " WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?";
-  if (!options.include_inactive) sql += " AND active = 1";
+  if (!options.include_inactive)
+    sql += " AND active = 1";
   sql += " ORDER BY id";
   Stmt stmt(db_, sql);
-  if (!stmt.valid()) return SqliteStatus(db_, "radius prepare failed");
+  if (!stmt.valid())
+    return SqliteStatus(db_, "radius prepare failed");
   stmt.BindDouble(1, box.min_lat)
       .BindDouble(2, box.max_lat)
       .BindDouble(3, box.min_lon)
@@ -349,15 +388,17 @@ Status SqliteZoneStore::UpsertNoFlyPolygon(const NoFlyPolygon& polygon) {
             "ON CONFLICT(id) DO UPDATE SET min_lat = excluded.min_lat, "
             "min_lon = excluded.min_lon, max_lat = excluded.max_lat, "
             "max_lon = excluded.max_lon, vertices = excluded.vertices");
-  if (!stmt.valid()) return SqliteStatus(db_, "upsert polygon prepare failed");
+  if (!stmt.valid())
+    return SqliteStatus(db_, "upsert polygon prepare failed");
   stmt.BindText(1, polygon.id)
       .BindDouble(2, box.min_lat)
       .BindDouble(3, box.min_lon)
       .BindDouble(4, box.max_lat)
       .BindDouble(5, box.max_lon)
       .BindText(6, EncodePolygon(polygon.polygon));
-  const Status status = stmt.Done();
-  if (!status.ok()) return status;
+  Status status = stmt.Done();
+  if (!status.ok())
+    return status;
   return txn.Commit();
 }
 
@@ -365,10 +406,12 @@ Status SqliteZoneStore::DeleteNoFlyPolygon(const std::string& id) {
   std::lock_guard<std::mutex> lock(mutex_);
   Transaction txn(db_);
   Stmt stmt(db_, "DELETE FROM no_fly_polygons WHERE id = ?");
-  if (!stmt.valid()) return SqliteStatus(db_, "delete polygon prepare failed");
+  if (!stmt.valid())
+    return SqliteStatus(db_, "delete polygon prepare failed");
   stmt.BindText(1, id);
-  const Status status = stmt.Done();
-  if (!status.ok()) return status;
+  Status status = stmt.Done();
+  if (!status.ok())
+    return status;
   if (sqlite3_changes(db_) == 0) {
     return Status::NotFound("no such no-fly polygon: " + id);
   }
@@ -378,7 +421,8 @@ Status SqliteZoneStore::DeleteNoFlyPolygon(const std::string& id) {
 StatusOr<std::vector<NoFlyPolygon>> SqliteZoneStore::ListNoFlyPolygons() const {
   std::lock_guard<std::mutex> lock(mutex_);
   Stmt stmt(db_, "SELECT id, vertices FROM no_fly_polygons ORDER BY id");
-  if (!stmt.valid()) return SqliteStatus(db_, "list polygons prepare failed");
+  if (!stmt.valid())
+    return SqliteStatus(db_, "list polygons prepare failed");
   std::vector<NoFlyPolygon> out;
   while (stmt.Row()) {
     NoFlyPolygon polygon;

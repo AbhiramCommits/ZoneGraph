@@ -27,8 +27,8 @@ constexpr double kMetersPerDegreeLat = 6371000.0 * kPi / 180.0;
 // Converts a local (east, north) offset in metres into a LatLon.
 LatLon At(double east_m, double north_m) {
   const double lat = kOriginLat + north_m / kMetersPerDegreeLat;
-  const double lon =
-      kOriginLon + east_m / (kMetersPerDegreeLat * std::cos(kOriginLat * kPi / 180.0));
+  const double lon = kOriginLon + east_m / (kMetersPerDegreeLat *
+                                            std::cos(kOriginLat * kPi / 180.0));
   return {lat, lon};
 }
 
@@ -55,7 +55,9 @@ NoFlyPolygon Square(const std::string& id, double east, double north,
   return polygon;
 }
 
-EdgeConstraints GridConstraints() { return EdgeConstraints{2600.0, 0.0}; }
+EdgeConstraints GridConstraints() {
+  return EdgeConstraints{2600.0, 0.0};
+}
 
 // A 4x2 lattice. Distances (metres) between adjacent nodes are 1500 (E-W) and
 // 2000 (N-S); the diagonal A-E is exactly 2500.
@@ -66,10 +68,10 @@ EdgeConstraints GridConstraints() { return EdgeConstraints{2600.0, 0.0}; }
 //   A ---- B ---- C      H
 std::vector<Zone> GridZones() {
   return {
-      MakeZone("A", 0, 0),     MakeZone("B", 1500, 0),
-      MakeZone("C", 3000, 0),  MakeZone("D", 3000, 2000),
+      MakeZone("A", 0, 0),       MakeZone("B", 1500, 0),
+      MakeZone("C", 3000, 0),    MakeZone("D", 3000, 2000),
       MakeZone("E", 1500, 2000), MakeZone("F", 0, 2000),
-      MakeZone("G", 0, 4000),  MakeZone("H", 3000, 4000),
+      MakeZone("G", 0, 4000),    MakeZone("H", 3000, 4000),
   };
 }
 
@@ -104,8 +106,10 @@ TEST(TopologyTest, KnownShortestPathsOnEightZoneFixture) {
   auto neighbours = graph.Neighbors("E");
   ASSERT_TRUE(neighbours.ok());
   std::vector<std::string> ids;
-  for (const Neighbor& n : neighbours.value()) ids.push_back(n.zone_id);
-  const std::vector<std::string> expected_ids = {"A", "B", "C", "D", "F", "G", "H"};
+  for (const Neighbor& n : neighbours.value())
+    ids.push_back(n.zone_id);
+  const std::vector<std::string> expected_ids = {"A", "B", "C", "D",
+                                                 "F", "G", "H"};
   EXPECT_EQ(ids, expected_ids);
 
   const TopologySummary summary = graph.Summary();
@@ -154,8 +158,10 @@ TEST(TopologyTest, NoRouteReasonNamesTheBlockingPolygon) {
 
 TEST(TopologyTest, DisconnectedGraphReturnsNotFound) {
   std::vector<Zone> zones = {
-      MakeZone("A", 0, 0),      MakeZone("B", 1500, 0),
-      MakeZone("Y", 0, 40000),  MakeZone("Z", 1500, 40000),
+      MakeZone("A", 0, 0),
+      MakeZone("B", 1500, 0),
+      MakeZone("Y", 0, 40000),
+      MakeZone("Z", 1500, 40000),
   };
   TopologyGraph graph(zones, {}, GridConstraints());
   EXPECT_EQ(graph.ComponentCount(), 2u);
@@ -214,8 +220,7 @@ TEST(TopologyTest, VehicleRangeRequiresChargeStops) {
   ASSERT_TRUE(two_stops.ok()) << two_stops.status().ToString();
   EXPECT_EQ(two_stops->charge_stops, 2);
   // Deterministic: C1 then C2, since neither refill can be skipped.
-  EXPECT_EQ(two_stops->charge_zone_ids,
-            (std::vector<std::string>{"C1", "C2"}));
+  EXPECT_EQ(two_stops->charge_zone_ids, (std::vector<std::string>{"C1", "C2"}));
 
   // 2000 m of range cannot even clear a single 2500 m hop.
   auto impossible = graph.FeasiblePathWithCharging("P0", "D0", 2000.0);
@@ -301,8 +306,10 @@ TEST(TopologyTest, IncrementalMatchesRebuildOverRandomMutations) {
     if (choice == 0 || zones.size() < 3) {
       Zone zone = MakeZone("z" + std::to_string(next_zone++), position(rng),
                            position(rng));
-      if (rng() % 5 == 0) zone.capacity = 0;
-      if (rng() % 7 == 0) zone.active = false;
+      if (rng() % 5 == 0)
+        zone.capacity = 0;
+      if (rng() % 7 == 0)
+        zone.active = false;
       zones[zone.id] = zone;
       ASSERT_TRUE(graph.AddZone(zone).ok());
     } else if (choice == 1) {
@@ -315,8 +322,10 @@ TEST(TopologyTest, IncrementalMatchesRebuildOverRandomMutations) {
       auto it = zones.begin();
       std::advance(it, static_cast<long>(rng() % zones.size()));
       Zone zone = it->second;
-      if (rng() % 2 == 0) zone.location = At(position(rng), position(rng));
-      if (rng() % 3 == 0) zone.active = !zone.active;
+      if (rng() % 2 == 0)
+        zone.location = At(position(rng), position(rng));
+      if (rng() % 3 == 0)
+        zone.active = !zone.active;
       zones[zone.id] = zone;
       ASSERT_TRUE(graph.UpdateZone(zone).ok());
     } else if (choice == 3) {
@@ -326,7 +335,8 @@ TEST(TopologyTest, IncrementalMatchesRebuildOverRandomMutations) {
       polygons[id] = polygon;
       ASSERT_TRUE(graph.AddNoFlyPolygon(polygon).ok());
     } else {
-      if (polygons.empty()) continue;
+      if (polygons.empty())
+        continue;
       auto it = polygons.begin();
       std::advance(it, static_cast<long>(rng() % polygons.size()));
       const std::string id = it->first;
@@ -336,14 +346,16 @@ TEST(TopologyTest, IncrementalMatchesRebuildOverRandomMutations) {
 
     std::vector<Zone> zone_list;
     zone_list.reserve(zones.size());
-    for (const auto& [id, zone] : zones) zone_list.push_back(zone);
+    for (const auto& [id, zone] : zones)
+      zone_list.push_back(zone);
     std::vector<NoFlyPolygon> polygon_list;
     polygon_list.reserve(polygons.size());
-    for (const auto& [id, polygon] : polygons) polygon_list.push_back(polygon);
+    for (const auto& [id, polygon] : polygons)
+      polygon_list.push_back(polygon);
 
     TopologyGraph rebuilt(zone_list, polygon_list, constraints);
-    ASSERT_TRUE(graph.Equals(rebuilt)) << "graph diverged at mutation step "
-                                       << step;
+    ASSERT_TRUE(graph.Equals(rebuilt))
+        << "graph diverged at mutation step " << step;
   }
   EXPECT_GT(graph.ZoneCount(), 0u);
 }

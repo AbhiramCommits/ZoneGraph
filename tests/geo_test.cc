@@ -24,18 +24,22 @@ TEST(HaversineTest, KnownCityPairsWithinOnePercent) {
   };
   // Published great-circle distances (well known values).
   const std::vector<Case> cases = {
-      {"SanFrancisco-NewYork", {37.7749, -122.4194}, {40.7128, -74.0060},
+      {"SanFrancisco-NewYork",
+       {37.7749, -122.4194},
+       {40.7128, -74.0060},
        4129.0 * kKm},
       {"London-Paris", {51.5074, -0.1278}, {48.8566, 2.3522}, 343.5 * kKm},
-      {"Sydney-Melbourne", {-33.8688, 151.2093}, {-37.8136, 144.9631},
+      {"Sydney-Melbourne",
+       {-33.8688, 151.2093},
+       {-37.8136, 144.9631},
        713.5 * kKm},
   };
 
   for (const auto& c : cases) {
     const double got = HaversineMeters(c.a, c.b);
     const double rel_err = std::fabs(got - c.published_m) / c.published_m;
-    EXPECT_LT(rel_err, 0.01) << c.name << " got=" << got
-                             << " expected=" << c.published_m;
+    EXPECT_LT(rel_err, 0.01)
+        << c.name << " got=" << got << " expected=" << c.published_m;
   }
 }
 

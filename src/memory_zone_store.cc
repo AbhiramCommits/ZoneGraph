@@ -56,7 +56,8 @@ StatusOr<std::vector<Zone>> MemoryZoneStore::ListByType(
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<Zone> out;
   for (const auto& [id, zone] : zones_) {
-    if (zone.type == type && PassesFilter(zone, options)) out.push_back(zone);
+    if (zone.type == type && PassesFilter(zone, options))
+      out.push_back(zone);
   }
   return out;
 }
@@ -67,7 +68,8 @@ StatusOr<std::vector<Zone>> MemoryZoneStore::ListAll(
   std::vector<Zone> out;
   out.reserve(zones_.size());
   for (const auto& [id, zone] : zones_) {
-    if (PassesFilter(zone, options)) out.push_back(zone);
+    if (PassesFilter(zone, options))
+      out.push_back(zone);
   }
   return out;
 }
@@ -78,9 +80,12 @@ StatusOr<std::vector<Zone>> MemoryZoneStore::ListWithinRadius(
   const BoundingBox box = BoundingBoxAround(center, radius_m);
   std::vector<Zone> out;
   for (const auto& [id, zone] : zones_) {
-    if (!PassesFilter(zone, options)) continue;
-    if (!BoundsContain(box, zone.location)) continue;  // cheap prefilter
-    if (HaversineMeters(center, zone.location) <= radius_m) out.push_back(zone);
+    if (!PassesFilter(zone, options))
+      continue;
+    if (!BoundsContain(box, zone.location))
+      continue;  // cheap prefilter
+    if (HaversineMeters(center, zone.location) <= radius_m)
+      out.push_back(zone);
   }
   return out;
 }
@@ -103,7 +108,8 @@ StatusOr<std::vector<NoFlyPolygon>> MemoryZoneStore::ListNoFlyPolygons() const {
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<NoFlyPolygon> out;
   out.reserve(polygons_.size());
-  for (const auto& [id, polygon] : polygons_) out.push_back(polygon);
+  for (const auto& [id, polygon] : polygons_)
+    out.push_back(polygon);
   return out;
 }
 

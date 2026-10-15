@@ -1,6 +1,7 @@
 // Copyright 2026 ZoneGraph Authors
 //
-// TopologyGraph turns a set of zones plus no-fly polygons into a routable graph.
+// TopologyGraph turns a set of zones plus no-fly polygons into a routable
+// graph.
 //
 // An edge a -> b exists iff:
 //   * a != b,
