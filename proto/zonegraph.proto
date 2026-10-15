@@ -146,3 +146,101 @@ service TopologyService {
   rpc GetTopologySummary(GetTopologySummaryRequest)
       returns (GetTopologySummaryResponse);
 }
+
+// ---------------------------------------------------------------------------
+// Missions
+// ---------------------------------------------------------------------------
+
+enum MissionState {
+  MISSION_STATE_UNSPECIFIED = 0;
+  MISSION_STATE_REQUESTED = 1;
+  MISSION_STATE_RESERVED = 2;
+  MISSION_STATE_EXECUTING = 3;
+  MISSION_STATE_COMPLETE = 4;
+  MISSION_STATE_FAILED = 5;
+  MISSION_STATE_CANCELLED = 6;
+}
+
+message Mission {
+  string id = 1;
+  string idempotency_key = 2;
+  MissionState state = 3;
+  string vehicle_id = 4;
+  string charge_zone_id = 5;
+  string from_zone_id = 6;
+  string to_zone_id = 7;
+  double vehicle_range_m = 8;
+  Path path = 9;
+}
+
+message RequestMissionRequest {
+  string idempotency_key = 1;
+  string from_zone_id = 2;
+  string to_zone_id = 3;
+  double vehicle_range_m = 4;
+  string charge_zone_id = 5;
+}
+
+message RequestMissionResponse {
+  Mission mission = 1;
+}
+
+message StartExecutionRequest {
+  string mission_id = 1;
+}
+
+message StartExecutionResponse {
+  Mission mission = 1;
+}
+
+message CompleteMissionRequest {
+  string mission_id = 1;
+}
+
+message CompleteMissionResponse {
+  Mission mission = 1;
+}
+
+message CancelMissionRequest {
+  string mission_id = 1;
+}
+
+message CancelMissionResponse {
+  Mission mission = 1;
+}
+
+message GetMissionRequest {
+  string mission_id = 1;
+}
+
+message GetMissionResponse {
+  Mission mission = 1;
+}
+
+message GetStatsRequest {}
+
+message GetStatsResponse {
+  uint64 missions_requested = 1;
+  uint64 missions_allocated = 2;
+  uint64 missions_rejected_conflict = 3;
+  uint64 missions_rejected_invalid = 4;
+  uint64 missions_reaped = 5;
+  uint64 idempotent_hits = 6;
+  uint64 missions_completed = 7;
+  uint64 missions_cancelled = 8;
+  int64 vehicles_total = 9;
+  int64 vehicles_available = 10;
+  int64 charge_slots_total = 11;
+  int64 charge_slots_available = 12;
+  int64 active_missions = 13;
+  int64 missions_total = 14;
+}
+
+service MissionService {
+  rpc RequestMission(RequestMissionRequest) returns (RequestMissionResponse);
+  rpc StartExecution(StartExecutionRequest) returns (StartExecutionResponse);
+  rpc CompleteMission(CompleteMissionRequest) returns (CompleteMissionResponse);
+  rpc CancelMission(CancelMissionRequest) returns (CancelMissionResponse);
+  rpc GetMission(GetMissionRequest) returns (GetMissionResponse);
+  rpc GetStats(GetStatsRequest) returns (GetStatsResponse);
+}

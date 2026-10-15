@@ -61,6 +61,8 @@ add_library(zonegraph_core STATIC
   src/memory_zone_store.cc
   src/zone_service.cc
   src/topology.cc
+  src/mission.cc
+  src/mission_store.cc
 )
 target_include_directories(zonegraph_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -80,7 +82,9 @@ if(SQLite3_FOUND)
   else()
     set(ZONEGRAPH_SQLITE_TARGET SQLite::SQLite3)
   endif()
-  add_library(zonegraph_sqlite STATIC src/sqlite_zone_store.cc)
+  add_library(zonegraph_sqlite STATIC
+    src/sqlite_zone_store.cc
+    src/sqlite_mission_store.cc)
   target_link_libraries(zonegraph_sqlite PUBLIC
     zonegraph_core ${ZONEGRAPH_SQLITE_TARGET})
   list(APPEND ZONEGRAPH_STORE_LIBS zonegraph_sqlite)
@@ -191,9 +195,11 @@ if(ZONEGRAPH_BUILD_TESTS)
   zonegraph_add_test(geo_test)
   zonegraph_add_test(zone_test)
   zonegraph_add_test(topology_test)
+  zonegraph_add_test(mission_test)
   if(SQLite3_FOUND)
     zonegraph_add_test(zone_store_test LIBS zonegraph_sqlite)
     zonegraph_add_test(zone_service_test LIBS zonegraph_sqlite)
+    zonegraph_add_test(mission_store_test LIBS zonegraph_sqlite)
   endif()
 endif()
 
