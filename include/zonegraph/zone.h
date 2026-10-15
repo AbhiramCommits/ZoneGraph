@@ -24,6 +24,11 @@ const char* ZoneTypeName(ZoneType type);
 // Parses the case-insensitive names above. Returns nullopt for unknown input.
 std::optional<ZoneType> ZoneTypeFromName(const std::string& name);
 
+// Stable integer encoding used by the persistence backends. Returns nullopt
+// for values outside the enum.
+int ZoneTypeToInt(ZoneType type);
+std::optional<ZoneType> ZoneTypeFromInt(int value);
+
 struct Zone {
   std::string id;
   ZoneType type = ZoneType::kDelivery;

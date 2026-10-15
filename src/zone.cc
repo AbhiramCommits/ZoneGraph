@@ -46,6 +46,21 @@ std::optional<ZoneType> ZoneTypeFromName(const std::string& name) {
   return std::nullopt;
 }
 
+int ZoneTypeToInt(ZoneType type) { return static_cast<int>(type); }
+
+std::optional<ZoneType> ZoneTypeFromInt(int value) {
+  switch (value) {
+    case 0:
+      return ZoneType::kDelivery;
+    case 1:
+      return ZoneType::kCharge;
+    case 2:
+      return ZoneType::kPickup;
+    default:
+      return std::nullopt;
+  }
+}
+
 Status ValidateZone(const Zone& zone) {
   if (!IsValidZoneId(zone.id)) {
     return Status::InvalidArgument(

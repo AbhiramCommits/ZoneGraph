@@ -1,0 +1,108 @@
+// ZoneGraph service API.
+//
+// This file is the single source of truth for the network contract. The C++
+// server, and any future clients, are generated from it by CMake.
+
+syntax = "proto3";
+
+package zonegraph.v1;
+
+option cc_enable_arenas = true;
+
+// ---------------------------------------------------------------------------
+// Shared types
+// ---------------------------------------------------------------------------
+
+message LatLon {
+  double lat = 1;
+  double lon = 2;
+}
+
+enum ZoneType {
+  ZONE_TYPE_UNSPECIFIED = 0;
+  ZONE_TYPE_DELIVERY = 1;
+  ZONE_TYPE_CHARGE = 2;
+  ZONE_TYPE_PICKUP = 3;
+}
+
+message Zone {
+  string id = 1;
+  ZoneType type = 2;
+  LatLon location = 3;
+  int32 capacity = 4;
+  int32 charge_slots = 5;
+  bool active = 6;
+}
+
+message NoFlyZone {
+  string id = 1;
+  repeated LatLon vertices = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Zone CRUD + queries
+// ---------------------------------------------------------------------------
+
+message CreateZoneRequest {
+  Zone zone = 1;
+}
+
+message CreateZoneResponse {
+  Zone zone = 1;
+}
+
+message GetZoneRequest {
+  string id = 1;
+}
+
+message GetZoneResponse {
+  Zone zone = 1;
+}
+
+message UpdateZoneRequest {
+  Zone zone = 1;
+}
+
+message UpdateZoneResponse {
+  Zone zone = 1;
+}
+
+message DeleteZoneRequest {
+  string id = 1;
+}
+
+message DeleteZoneResponse {}
+
+message ListZonesRequest {
+  optional ZoneType type = 1;
+  bool include_inactive = 2;
+  // When `center` is set, the listing becomes a radius query.
+  optional LatLon center = 3;
+  optional double radius_m = 4;
+}
+
+message ListZonesResponse {
+  repeated Zone zones = 1;
+}
+
+message UpsertNoFlyZoneRequest {
+  NoFlyZone no_fly_zone = 1;
+}
+
+message UpsertNoFlyZoneResponse {}
+
+message ListNoFlyZonesRequest {}
+
+message ListNoFlyZonesResponse {
+  repeated NoFlyZone no_fly_zones = 1;
+}
+
+service ZoneService {
+  rpc CreateZone(CreateZoneRequest) returns (CreateZoneResponse);
+  rpc GetZone(GetZoneRequest) returns (GetZoneResponse);
+  rpc UpdateZone(UpdateZoneRequest) returns (UpdateZoneResponse);
+  rpc DeleteZone(DeleteZoneRequest) returns (DeleteZoneResponse);
+  rpc ListZones(ListZonesRequest) returns (ListZonesResponse);
+  rpc UpsertNoFlyZone(UpsertNoFlyZoneRequest) returns (UpsertNoFlyZoneResponse);
+  rpc ListNoFlyZones(ListNoFlyZonesRequest) returns (ListNoFlyZonesResponse);
+}

@@ -58,12 +58,102 @@ add_library(zonegraph_core STATIC
   src/status.cc
   src/geo.cc
   src/zone.cc
+  src/memory_zone_store.cc
+  src/zone_service.cc
 )
 target_include_directories(zonegraph_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
 target_link_libraries(zonegraph_core PUBLIC Threads::Threads zonegraph_flags)
 target_compile_features(zonegraph_core PUBLIC cxx_std_17)
+
+# ---------------------------------------------------------------------------
+# SQLite persistence backend
+# ---------------------------------------------------------------------------
+set(ZONEGRAPH_STORE_LIBS zonegraph_core)
+find_package(SQLite3 QUIET)
+if(SQLite3_FOUND)
+  # CMake >= 4 renamed the imported target; stay compatible with 3.16 too.
+  if(TARGET SQLite3::SQLite3)
+    set(ZONEGRAPH_SQLITE_TARGET SQLite3::SQLite3)
+  else()
+    set(ZONEGRAPH_SQLITE_TARGET SQLite::SQLite3)
+  endif()
+  add_library(zonegraph_sqlite STATIC src/sqlite_zone_store.cc)
+  target_link_libraries(zonegraph_sqlite PUBLIC
+    zonegraph_core ${ZONEGRAPH_SQLITE_TARGET})
+  list(APPEND ZONEGRAPH_STORE_LIBS zonegraph_sqlite)
+  message(STATUS "SQLite3 backend enabled (${SQLite3_VERSION})")
+else()
+  message(STATUS "SQLite3 backend disabled (find_package(SQLite3) failed)")
+endif()
+
+# ---------------------------------------------------------------------------
+# gRPC / protobuf API layer
+# ---------------------------------------------------------------------------
+set(ZONEGRAPH_PROTO_LIB "")
+if(ZONEGRAPH_ENABLE_GRPC)
+  # Homebrew ships OpenSSL keg-only; gRPC's CMake config requires the
+  # OpenSSL::SSL target to already exist.
+  find_program(ZONEGRAPH_BREW brew)
+  if(ZONEGRAPH_BREW)
+    execute_process(COMMAND "${ZONEGRAPH_BREW}" --prefix openssl@3
+                    OUTPUT_VARIABLE ZONEGRAPH_OPENSSL_PREFIX
+                    OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET)
+    if(ZONEGRAPH_OPENSSL_PREFIX AND EXISTS "${ZONEGRAPH_OPENSSL_PREFIX}")
+      set(OPENSSL_ROOT_DIR "${ZONEGRAPH_OPENSSL_PREFIX}")
+      list(APPEND CMAKE_PREFIX_PATH "${ZONEGRAPH_OPENSSL_PREFIX}")
+      message(STATUS "Using OpenSSL from ${ZONEGRAPH_OPENSSL_PREFIX}")
+    endif()
+  endif()
+  find_package(OpenSSL QUIET)
+  find_package(ZLIB QUIET)
+  find_package(absl CONFIG QUIET)
+  find_package(Protobuf CONFIG QUIET)
+  find_package(gRPC CONFIG QUIET)
+  if(Protobuf_FOUND AND gRPC_FOUND)
+    set(ZONEGRAPH_PROTO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/proto")
+    set(ZONEGRAPH_PROTO_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    file(MAKE_DIRECTORY "${ZONEGRAPH_PROTO_GEN_DIR}")
+    set(ZONEGRAPH_PROTO_INPUTS zonegraph.proto)
+    set(ZONEGRAPH_PROTO_SOURCES "")
+    foreach(proto_file IN LISTS ZONEGRAPH_PROTO_INPUTS)
+      get_filename_component(proto_name "${proto_file}" NAME_WE)
+      add_custom_command(
+        OUTPUT
+          "${ZONEGRAPH_PROTO_GEN_DIR}/${proto_name}.pb.cc"
+          "${ZONEGRAPH_PROTO_GEN_DIR}/${proto_name}.pb.h"
+          "${ZONEGRAPH_PROTO_GEN_DIR}/${proto_name}.grpc.pb.cc"
+          "${ZONEGRAPH_PROTO_GEN_DIR}/${proto_name}.grpc.pb.h"
+        COMMAND protobuf::protoc
+        ARGS --proto_path=${ZONEGRAPH_PROTO_ROOT}
+             --cpp_out=${ZONEGRAPH_PROTO_GEN_DIR}
+             --grpc_out=${ZONEGRAPH_PROTO_GEN_DIR}
+             --plugin=protoc-gen-grpc=$<TARGET_FILE:gRPC::grpc_cpp_plugin>
+             ${proto_file}
+        DEPENDS "${ZONEGRAPH_PROTO_ROOT}/${proto_file}"
+                protobuf::protoc gRPC::grpc_cpp_plugin
+        COMMENT "Generating gRPC/protobuf bindings for ${proto_file}"
+        VERBATIM)
+      list(APPEND ZONEGRAPH_PROTO_SOURCES
+        "${ZONEGRAPH_PROTO_GEN_DIR}/${proto_name}.pb.cc"
+        "${ZONEGRAPH_PROTO_GEN_DIR}/${proto_name}.grpc.pb.cc")
+    endforeach()
+
+    add_library(zonegraph_proto STATIC ${ZONEGRAPH_PROTO_SOURCES})
+    target_link_libraries(zonegraph_proto PUBLIC
+      protobuf::libprotobuf gRPC::grpc++)
+    target_include_directories(zonegraph_proto SYSTEM PUBLIC
+      "${ZONEGRAPH_PROTO_GEN_DIR}")
+    set(ZONEGRAPH_PROTO_LIB zonegraph_proto)
+    message(STATUS "gRPC API layer enabled "
+                   "(gRPC ${gRPC_VERSION}, protobuf ${Protobuf_VERSION})")
+  else()
+    message(STATUS "gRPC API layer disabled "
+                   "(Protobuf_FOUND=${Protobuf_FOUND} gRPC_FOUND=${gRPC_FOUND})")
+  endif()
+endif()
 
 # ---------------------------------------------------------------------------
 # Tests
@@ -81,23 +171,34 @@ if(ZONEGRAPH_BUILD_TESTS)
   enable_testing()
   include(GoogleTest)
 
+  # zonegraph_add_test(<name> LIBS <...> LABELS <...>)
   function(zonegraph_add_test name)
+    cmake_parse_arguments(ZT "" "" "LIBS;LABELS" ${ARGN})
+    if(NOT ZT_LIBS)
+      set(ZT_LIBS zonegraph_core)
+    endif()
+    if(NOT ZT_LABELS)
+      set(ZT_LABELS unit)
+    endif()
     add_executable(${name} tests/${name}.cc)
-    target_link_libraries(${name} PRIVATE zonegraph_core GTest::gtest_main)
-    gtest_discover_tests(${name} PROPERTIES LABELS "unit")
+    target_link_libraries(${name} PRIVATE ${ZT_LIBS} GTest::gtest_main)
+    gtest_discover_tests(${name}
+      PROPERTIES LABELS "${ZT_LABELS}"
+      DISCOVERY_MODE PRE_TEST)
   endfunction()
 
   zonegraph_add_test(geo_test)
   zonegraph_add_test(zone_test)
+  if(SQLite3_FOUND)
+    zonegraph_add_test(zone_store_test LIBS zonegraph_sqlite)
+    zonegraph_add_test(zone_service_test LIBS zonegraph_sqlite)
+  endif()
 endif()
 
 # ---------------------------------------------------------------------------
-# Optional SQLite backend
+# Optional SQLite backend probe (kept last so the log reads top-down)
 # ---------------------------------------------------------------------------
-find_package(SQLite3 QUIET)
-if(SQLite3_FOUND)
-  message(STATUS "SQLite3 found: ${SQLite3_VERSION}")
-else()
+if(NOT SQLite3_FOUND)
   message(STATUS "SQLite3 not found via find_package")
 endif()
 
