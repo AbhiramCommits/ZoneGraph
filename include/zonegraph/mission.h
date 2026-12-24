@@ -27,6 +27,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -104,15 +105,22 @@ struct MissionStats {
 class Allocator {
  public:
   using Clock = std::function<TimePoint()>;
+  // Milliseconds since 1970. Stored deadlines use it, because they must keep
+  // their meaning after a restart and a steady clock does not.
+  using WallClock = std::function<std::int64_t()>;
   static Clock SystemClock();
+  static WallClock SystemWallClock();
 
   explicit Allocator(TopologyGraph* graph, Clock clock = SystemClock(),
-                     MissionStore* store = nullptr);
+                     MissionStore* store = nullptr,
+                     WallClock wall_clock = SystemWallClock());
 
   // ---------------------------------------------------------------------------
   // Inventory
   // ---------------------------------------------------------------------------
-  void AddVehicle(const std::string& vehicle_id);
+  void AddVehicle(const std::string& vehicle_id) { AddVehicles({vehicle_id}); }
+  // Adds every vehicle that is not known yet, in one transaction.
+  Status AddVehicles(const std::vector<std::string>& vehicle_ids);
   // Adds `total_slots` charge slots for `zone_id` (idempotent; replaces).
   void SetChargeSlots(const std::string& zone_id, int total_slots);
   int AvailableVehicles() const;
@@ -144,16 +152,22 @@ class Allocator {
   int ReaperTick() { return ReaperTick(clock_()); }
 
  private:
+  // The methods below expect the caller to hold mutex_.
+  StatusOr<Mission> RejectInvalid(const std::string& message);
+  // The answer for a key that was used before.
+  std::optional<StatusOr<Mission>> FindReplay(const MissionRequest& request,
+                                              std::uint64_t payload_hash);
   Status ApplyTransitionLocked(const std::string& mission_id,
                                MissionState target, TimePoint now);
   void ReleaseResources(Mission* mission);
-  void UpdateDerivedStats() const;
   std::int64_t ToMillis(TimePoint point) const;
   TimePoint FromMillis(std::int64_t millis) const;
   MissionRecord ToRecord(const Mission& mission) const;
   Status PersistMission(const Mission& mission);
-  Status PersistInventory();
-  std::size_t CountFreeChargeSlotsLocked() const;
+  Status InTransaction(const std::function<Status()>& write);
+  // Writes one vehicle and one charge zone. "" skips either.
+  Status PutInventory(const std::string& vehicle_id,
+                      const std::string& charge_zone_id);
 
   TopologyGraph* graph_;
   Clock clock_;
@@ -161,15 +175,18 @@ class Allocator {
 
   mutable std::mutex mutex_;
   TimePoint epoch_;
+  std::int64_t epoch_wall_ms_ = 0;
   std::chrono::milliseconds reservation_ttl_{5000};
   std::chrono::milliseconds execution_ttl_{30000};
 
   std::set<std::string> vehicles_;       // every known vehicle id
   std::set<std::string> free_vehicles_;  // currently available
   std::map<std::string, int> charge_slots_total_;
+  // Below zero while a zone that was made smaller waits for vehicles to leave.
   std::map<std::string, int> charge_slots_free_;
 
   std::map<std::string, Mission> missions_;
+  std::set<std::string> active_missions_;  // not yet in a terminal state
   std::uint64_t next_mission_number_ = 1;
 
   struct IdempotencyRecord {
@@ -178,7 +195,7 @@ class Allocator {
   };
   std::map<std::string, IdempotencyRecord> idempotency_;
 
-  mutable MissionStats stats_;
+  MissionStats stats_;
 };
 
 // Stable hash of a request payload, used for idempotency key checking.

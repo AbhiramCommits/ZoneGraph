@@ -30,6 +30,7 @@ struct MissionRecord {
   std::vector<std::string> path_zone_ids;
   double path_distance_m = 0.0;
   int path_charge_stops = 0;
+  std::vector<std::string> path_charge_zone_ids;
   std::int64_t deadline_ms = 0;
   std::int64_t updated_at_ms = 0;
   bool vehicle_held = false;

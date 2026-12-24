@@ -207,5 +207,111 @@ TEST_P(MissionStoreTest, AllocatorReloadsItsEntireState) {
   EXPECT_EQ(reloaded.Stats().missions, 1u);
 }
 
+MissionRequest ChainRequest(const std::string& key) {
+  MissionRequest request;
+  request.idempotency_key = key;
+  request.from_zone_id = "P0";
+  request.to_zone_id = "D0";
+  request.vehicle_range_m = 4000.0;
+  return request;
+}
+
+TEST_P(MissionStoreTest, ReplayStillWorksAfterRestartAndAStateChange) {
+  TopologyGraph graph = MakeChain();
+  Allocator first(&graph, Allocator::SystemClock(), store_.get());
+  first.AddVehicle("v1");
+  first.SetChargeSlots("C1", 2);
+  first.SetChargeSlots("C2", 2);
+  auto mission = first.AllocateMission(ChainRequest("key"));
+  ASSERT_TRUE(mission.ok()) << mission.status().ToString();
+
+  Allocator second(&graph, Allocator::SystemClock(), store_.get());
+  ASSERT_TRUE(second.LoadFromStore().ok());
+  EXPECT_EQ(second.GetMission(mission->id)->path, mission->path);
+  ASSERT_TRUE(second.StartExecution(mission->id).ok());
+
+  Allocator third(&graph, Allocator::SystemClock(), store_.get());
+  ASSERT_TRUE(third.LoadFromStore().ok());
+  auto replay = third.AllocateMission(ChainRequest("key"));
+  ASSERT_TRUE(replay.ok()) << replay.status().ToString();
+  EXPECT_EQ(replay->id, mission->id);
+}
+
+// The steady clock starts anywhere, for example at zero after a reboot.
+TEST_P(MissionStoreTest, DeadlineKeepsCountingWhileTheServerIsDown) {
+  using std::chrono::milliseconds;
+  TopologyGraph graph = MakeChain();
+  Allocator before(
+      &graph, [] { return TimePoint(milliseconds(9000000)); }, store_.get(),
+      [] { return std::int64_t{1000000}; });
+  before.set_reservation_ttl(milliseconds(5000));
+  before.AddVehicle("v1");
+  before.SetChargeSlots("C1", 2);
+  before.SetChargeSlots("C2", 2);
+  ASSERT_TRUE(before.AllocateMission(ChainRequest("key")).ok());
+
+  // Back after 4 seconds: one second is left.
+  Allocator after(
+      &graph, [] { return TimePoint(milliseconds(50)); }, store_.get(),
+      [] { return std::int64_t{1004000}; });
+  ASSERT_TRUE(after.LoadFromStore().ok());
+  EXPECT_EQ(after.ReaperTick(TimePoint(milliseconds(50 + 999))), 0);
+  EXPECT_EQ(after.ReaperTick(TimePoint(milliseconds(50 + 1000))), 1);
+  EXPECT_EQ(after.AvailableVehicles(), 1);
+}
+
+class FailingStore : public MemoryMissionStore {
+ public:
+  bool fail = false;
+  Status CommitTransaction() override {
+    return fail ? Status::Internal("disk full") : Status::Ok();
+  }
+};
+
+TEST(AllocatorStoreFailureTest, AFailedWriteChangesNothing) {
+  TopologyGraph graph = MakeChain();
+  FailingStore store;
+  Allocator allocator(&graph, Allocator::SystemClock(), &store);
+  allocator.AddVehicle("v1");
+  allocator.SetChargeSlots("C1", 1);
+  allocator.SetChargeSlots("C2", 1);
+  auto mission = allocator.AllocateMission(ChainRequest("key"));
+  ASSERT_TRUE(mission.ok());
+  ASSERT_TRUE(allocator.StartExecution(mission->id).ok());
+
+  store.fail = true;
+  EXPECT_EQ(allocator.CompleteMission(mission->id).code(),
+            StatusCode::kInternal);
+  EXPECT_EQ(allocator.GetMission(mission->id)->state, MissionState::kExecuting);
+  EXPECT_EQ(allocator.AvailableVehicles(), 0);
+  EXPECT_EQ(allocator.Stats().completed, 0u);
+
+  store.fail = false;
+  EXPECT_TRUE(allocator.CompleteMission(mission->id).ok());
+  EXPECT_EQ(allocator.AvailableVehicles(), 1);
+  EXPECT_EQ(allocator.AvailableChargeSlots(mission->charge_zone_id), 1);
+}
+
+TEST(AllocatorSlotsTest, ShrinkingAZoneInUseDoesNotCreateSlots) {
+  TopologyGraph graph = MakeChain();
+  Allocator allocator(&graph);
+  for (const char* id : {"v1", "v2"})
+    allocator.AddVehicle(id);
+  allocator.SetChargeSlots("C1", 2);
+  allocator.SetChargeSlots("C2", 2);
+  auto one = allocator.AllocateMission(ChainRequest("one"));
+  auto two = allocator.AllocateMission(ChainRequest("two"));
+  ASSERT_TRUE(one.ok() && two.ok());
+  const std::string zone = one->charge_zone_id;
+  ASSERT_EQ(two->charge_zone_id, zone);
+
+  allocator.SetChargeSlots(zone, 1);
+  EXPECT_EQ(allocator.AvailableChargeSlots(zone), 0);
+  ASSERT_TRUE(allocator.CancelMission(one->id).ok());
+  EXPECT_EQ(allocator.AvailableChargeSlots(zone), 0);
+  ASSERT_TRUE(allocator.CancelMission(two->id).ok());
+  EXPECT_EQ(allocator.AvailableChargeSlots(zone), 1);
+}
+
 }  // namespace
 }  // namespace zonegraph
