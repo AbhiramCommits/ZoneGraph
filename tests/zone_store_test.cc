@@ -7,42 +7,15 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <functional>
+#include <cmath>
 #include <memory>
-#include <ostream>
 #include <string>
 #include <vector>
 
-#include "zonegraph/memory_zone_store.h"
-#include "zonegraph/sqlite_zone_store.h"
+#include "backends.h"
 
 namespace zonegraph {
 namespace {
-
-struct Backend {
-  std::string name;
-  std::function<std::unique_ptr<ZoneStore>()> make;
-};
-
-// Makes gtest print the backend name instead of a raw byte dump, which keeps
-// ctest test names readable.
-void PrintTo(const Backend& backend, std::ostream* os) {
-  *os << backend.name;
-}
-
-std::string BackendName(const ::testing::TestParamInfo<Backend>& info) {
-  return info.param.name;
-}
-
-std::unique_ptr<ZoneStore> MakeMemory() {
-  return std::make_unique<MemoryZoneStore>();
-}
-
-std::unique_ptr<ZoneStore> MakeSqlite() {
-  auto store = SqliteZoneStore::Open(":memory:");
-  EXPECT_TRUE(store.ok()) << store.status().ToString();
-  return std::unique_ptr<ZoneStore>(std::move(store).value().release());
-}
 
 class ZoneStoreTest : public ::testing::TestWithParam<Backend> {
  protected:
@@ -64,9 +37,7 @@ class ZoneStoreTest : public ::testing::TestWithParam<Backend> {
 };
 
 INSTANTIATE_TEST_SUITE_P(Backends, ZoneStoreTest,
-                         ::testing::Values(Backend{"memory", MakeMemory},
-                                           Backend{"sqlite", MakeSqlite}),
-                         BackendName);
+                         ::testing::ValuesIn(Backends()), BackendName);
 
 TEST_P(ZoneStoreTest, CrudRoundTrip) {
   ASSERT_TRUE(Create("z1", ZoneType::kDelivery, 37.0, -122.0).ok());
@@ -200,6 +171,48 @@ TEST_P(ZoneStoreTest, RadiusQueryExcludesDistantZones) {
   ASSERT_TRUE(zones.ok());
   ASSERT_EQ(zones->size(), 1u);
   EXPECT_EQ(zones->front().id, "near");
+}
+
+TEST_P(ZoneStoreTest, CoordinatesComeBackExactly) {
+  const LatLon point{37.774929123456789, -122.41941012345678};
+  ASSERT_TRUE(Create("exact", ZoneType::kDelivery, point.lat, point.lon).ok());
+  auto got = store_->Get("exact");
+  ASSERT_TRUE(got.ok());
+  EXPECT_EQ(got->location.lat, point.lat);
+  EXPECT_EQ(got->location.lon, point.lon);
+
+  Zone moved = got.value();
+  moved.location = {-point.lat, point.lon / 3};
+  ASSERT_TRUE(store_->Update(moved).ok());
+  got = store_->Get("exact");
+  ASSERT_TRUE(got.ok());
+  EXPECT_EQ(got->location.lat, moved.location.lat);
+  EXPECT_EQ(got->location.lon, moved.location.lon);
+}
+
+// All stores must agree on what is inside a radius, also close to its edge,
+// where an ellipsoid and a sphere give different answers.
+TEST_P(ZoneStoreTest, RadiusQueryUsesTheSameDistanceAsRouting) {
+  const LatLon center{52.52, 13.405};
+  std::vector<std::string> expected;
+  for (int i = 0; i < 400; ++i) {
+    const double angle = i * 0.137;
+    const double degrees = 0.0170 + 0.00001 * i;
+    const LatLon point{center.lat + degrees * std::sin(angle),
+                       center.lon + degrees * std::cos(angle) * 1.64};
+    const std::string id = "z" + std::to_string(1000 + i);
+    ASSERT_TRUE(Create(id, ZoneType::kDelivery, point.lat, point.lon).ok());
+    if (HaversineMeters(center, point) <= 2100.0)
+      expected.push_back(id);
+  }
+  ASSERT_GT(expected.size(), 50u);
+  ASSERT_LT(expected.size(), 350u);
+  auto zones = store_->ListWithinRadius(center, 2100.0);
+  ASSERT_TRUE(zones.ok());
+  std::vector<std::string> ids;
+  for (const Zone& zone : zones.value())
+    ids.push_back(zone.id);
+  EXPECT_EQ(ids, expected);
 }
 
 TEST_P(ZoneStoreTest, NoFlyPolygonUpsertListDelete) {

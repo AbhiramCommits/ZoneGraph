@@ -1,16 +1,15 @@
 // Copyright 2026 ZoneGraph Authors
 //
-// Optional PostgreSQL/PostGIS implementation of ZoneStore. It is compiled only
-// when libpq is found at configure time (ZONEGRAPH_ENABLE_POSTGRES); SQLite
-// remains the default backend so the project never needs a live database.
+// ZoneStore on PostgreSQL with PostGIS. Compiled only when libpq is found at
+// configure time (ZONEGRAPH_ENABLE_POSTGRES).
 //
-// The store keeps a PostGIS `geography(Point,4326)` shadow column so radius
-// queries can use the GiST index and `ST_DWithin` (a true geodesic test)
-// instead of a bounding box plus a client-side haversine filter.
+// Radius queries use a GiST index on a geography(Point,4326) column to find
+// candidates. All calls share one connection, so they run one after another.
 
 #ifndef ZONEGRAPH_POSTGRES_ZONE_STORE_H_
 #define ZONEGRAPH_POSTGRES_ZONE_STORE_H_
 
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -20,6 +19,8 @@
 
 struct pg_conn;
 typedef struct pg_conn PGconn;
+struct pg_result;
+typedef struct pg_result PGresult;
 
 namespace zonegraph {
 
@@ -54,10 +55,30 @@ class PostgresZoneStore : public ZoneStore {
 
  private:
   explicit PostgresZoneStore(PGconn* connection) : connection_(connection) {}
+  struct ResultDeleter {
+    void operator()(PGresult* result) const;
+  };
+  using Result = std::unique_ptr<PGresult, ResultDeleter>;
+
   Status Migrate();
+  // Settings of a new connection.
+  void Configure() const;
+  // Runs one statement. After the database restarts or drops the connection,
+  // the first statement to notice it reconnects. A statement that only reads is
+  // then sent again; a write is not, because it may already have been applied.
+  Result Run(const std::string& sql, const std::vector<std::string>& values,
+             bool read_only) const;
+  // Zones that match a WHERE clause.
+  StatusOr<std::vector<Zone>> Select(
+      const std::string& condition,
+      const std::vector<std::string>& values) const;
+  // A write that must touch at least one row.
+  Status Change(const std::string& sql, const std::vector<std::string>& values,
+                const std::string& not_found);
 
   mutable std::mutex mutex_;
   PGconn* connection_ = nullptr;
+  mutable std::map<std::string, std::string> prepared_;  // SQL to its name
 };
 
 }  // namespace zonegraph

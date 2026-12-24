@@ -157,6 +157,8 @@ StatusOr<std::unique_ptr<SqliteZoneStore>> SqliteZoneStore::Open(
                             "': " + message);
   }
   sqlite3_busy_timeout(db, 5000);
+  // One flush to disk per commit instead of several. Still safe on power loss.
+  Exec(db, "PRAGMA journal_mode=WAL");
   Exec(db, "PRAGMA foreign_keys=ON");
   std::unique_ptr<SqliteZoneStore> store(new SqliteZoneStore(db, 0));
   const Status migrated = store->Migrate();
