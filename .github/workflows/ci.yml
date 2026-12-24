@@ -22,6 +22,17 @@ jobs:
           - compiler: clang
             cc: clang
             cxx: clang++
+    services:
+      postgres:
+        image: imresamu/postgis:16-3.5
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s --health-retries 30
+    env:
+      ZONEGRAPH_TEST_POSTGRES: postgres://postgres:test@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
 
@@ -30,7 +41,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build pkg-config \
-            libsqlite3-dev \
+            libsqlite3-dev libpq-dev \
             libgrpc++-dev protobuf-compiler-grpc libprotobuf-dev
 
       - name: Configure
@@ -61,6 +72,17 @@ jobs:
           - kind: tsan
             flags: -DZONEGRAPH_ENABLE_TSAN=ON
             label: soak
+    services:
+      postgres:
+        image: imresamu/postgis:16-3.5
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s --health-retries 30
+    env:
+      ZONEGRAPH_TEST_POSTGRES: postgres://postgres:test@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v4
 
@@ -68,7 +90,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build pkg-config libsqlite3-dev
+            cmake ninja-build pkg-config libsqlite3-dev libpq-dev
 
       - name: Configure
         env:
@@ -90,6 +112,19 @@ jobs:
             ctest --test-dir build -L soak --output-on-failure
           fi
 
+  docker:
+    name: Docker stack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start PostGIS and the server
+        run: docker compose up -d --build --wait
+      - name: The seeded zones are in PostgreSQL
+        run: |
+          docker compose exec -T db psql -U zonegraph -tAc 'select count(*) from zones' | grep -x 1000
+      - if: failure()
+        run: docker compose logs
+
   lint:
     name: format + clang-tidy
     runs-on: ubuntu-latest
@@ -100,7 +135,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build pkg-config libsqlite3-dev \
+            cmake ninja-build pkg-config libsqlite3-dev libpq-dev \
             clang-format clang-tidy
 
       - name: clang-format check

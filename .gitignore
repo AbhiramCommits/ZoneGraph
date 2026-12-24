@@ -37,3 +37,6 @@ generated/
 # Local tool caches
 compile_commands.json
 .cache/
+
+# Working folder of tools/load_test.py
+tmp*/
