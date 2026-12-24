@@ -5,6 +5,7 @@
 
 #include <grpcpp/grpcpp.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -18,6 +19,9 @@
 #include "zonegraph/grpc_service.h"
 #include "zonegraph/memory_zone_store.h"
 #include "zonegraph/mission_store.h"
+#ifdef ZONEGRAPH_HAVE_POSTGRES
+#include "zonegraph/postgres_zone_store.h"
+#endif
 #include "zonegraph/sqlite_mission_store.h"
 #include "zonegraph/sqlite_zone_store.h"
 #include "zonegraph/synthetic.h"
@@ -35,6 +39,7 @@ void HandleSignal(int /*signal*/) {
 struct Options {
   int port = 50051;
   std::string db = ":memory:";
+  std::string postgres;
   int vehicles = 50;
   long reservation_ttl_ms = 30000;
   long execution_ttl_ms = 300000;
@@ -51,6 +56,10 @@ void PrintUsage(const char* program) {
       << "usage: " << program << " [options]\n"
       << "  --port N                 gRPC listen port (default 50051)\n"
       << "  --db PATH                sqlite path, or :memory: (default)\n"
+      << "  --postgres URL           keep zones in PostgreSQL/PostGIS "
+         "instead;\n"
+      << "                           missions stay in --db (default: the\n"
+      << "                           ZONEGRAPH_POSTGRES variable)\n"
       << "  --vehicles N             vehicles in the pool (default 50)\n"
       << "  --reservation_ttl_ms N   reservation TTL (default 30000)\n"
       << "  --execution_ttl_ms N     execution TTL (default 300000)\n"
@@ -79,6 +88,8 @@ bool ParseOptions(int argc, char** argv, Options* options) {
       options->port = std::stoi(next("--port"));
     } else if (flag == "--db") {
       options->db = next("--db");
+    } else if (flag == "--postgres") {
+      options->postgres = next("--postgres");
     } else if (flag == "--vehicles") {
       options->vehicles = std::stoi(next("--vehicles"));
     } else if (flag == "--reservation_ttl_ms") {
@@ -110,6 +121,9 @@ bool ParseOptions(int argc, char** argv, Options* options) {
 
 int main(int argc, char** argv) {
   Options options;
+  // A URL with a password belongs in the environment, not in the process list.
+  if (const char* url = std::getenv("ZONEGRAPH_POSTGRES"))
+    options.postgres = url;
   if (!ParseOptions(argc, argv, &options))
     return 1;
 
@@ -137,6 +151,20 @@ int main(int argc, char** argv) {
       return 1;
     }
     mission_store = std::move(sqlite_missions).value();
+  }
+
+  if (!options.postgres.empty()) {
+#ifdef ZONEGRAPH_HAVE_POSTGRES
+    auto postgres = zonegraph::PostgresZoneStore::Open(options.postgres);
+    if (!postgres.ok()) {
+      std::cerr << "zone store: " << postgres.status().ToString() << "\n";
+      return 1;
+    }
+    zone_store = std::move(postgres).value();
+#else
+    std::cerr << "this build has no PostgreSQL support\n";
+    return 1;
+#endif
   }
 
   // ---- Optional synthetic seed ------------------------------------------
@@ -189,8 +217,14 @@ int main(int argc, char** argv) {
     std::cerr << "allocator: " << loaded.ToString() << "\n";
     return 1;
   }
-  for (int i = 0; i < options.vehicles; ++i) {
-    allocator.AddVehicle("vehicle-" + std::to_string(i + 1));
+  std::vector<std::string> vehicles;
+  vehicles.reserve(static_cast<std::size_t>(std::max(options.vehicles, 0)));
+  for (int i = 0; i < options.vehicles; ++i)
+    vehicles.push_back("vehicle-" + std::to_string(i + 1));
+  const zonegraph::Status added = allocator.AddVehicles(vehicles);
+  if (!added.ok()) {
+    std::cerr << "allocator: " << added.ToString() << "\n";
+    return 1;
   }
   for (const zonegraph::Zone& zone : zones.value()) {
     if (zone.type == zonegraph::ZoneType::kCharge) {

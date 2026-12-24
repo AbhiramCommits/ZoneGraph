@@ -222,14 +222,25 @@ if(ZONEGRAPH_BUILD_TESTS)
   zonegraph_add_test(soak_test LABELS soak)
   zonegraph_add_test(path_benchmark
     LABELS bench
-    DEFS ZONEGRAPH_DOCS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs")
+    DEFS ZONEGRAPH_ROUTING_DIR="${CMAKE_CURRENT_SOURCE_DIR}/results/routing")
   if(SQLite3_FOUND)
-    zonegraph_add_test(zone_store_test LIBS zonegraph_sqlite)
-    zonegraph_add_test(zone_service_test LIBS zonegraph_sqlite)
+    set(ZONEGRAPH_STORE_TEST_LIBS zonegraph_sqlite)
+    set(ZONEGRAPH_STORE_TEST_DEFS "")
+    if(ZONEGRAPH_HAVE_POSTGRES)
+      list(APPEND ZONEGRAPH_STORE_TEST_LIBS zonegraph_postgres)
+      set(ZONEGRAPH_STORE_TEST_DEFS ZONEGRAPH_HAVE_POSTGRES)
+    endif()
+    foreach(name zone_store_test zone_service_test)
+      zonegraph_add_test(${name}
+        LIBS ${ZONEGRAPH_STORE_TEST_LIBS}
+        DEFS ${ZONEGRAPH_STORE_TEST_DEFS})
+    endforeach()
     zonegraph_add_test(mission_store_test LIBS zonegraph_sqlite)
   endif()
   if(ZONEGRAPH_HAVE_POSTGRES)
-    zonegraph_add_test(postgres_store_test LIBS zonegraph_postgres)
+    zonegraph_add_test(postgres_store_test
+      LIBS zonegraph_postgres zonegraph_sqlite
+      DEFS ZONEGRAPH_HAVE_POSTGRES)
   endif()
 endif()
 
@@ -243,9 +254,26 @@ if(ZONEGRAPH_PROTO_LIB)
 
   add_executable(zonegraph_server src/server_main.cc)
   target_link_libraries(zonegraph_server PRIVATE zonegraph_grpc)
+  if(ZONEGRAPH_HAVE_POSTGRES)
+    target_link_libraries(zonegraph_server PRIVATE zonegraph_postgres)
+    target_compile_definitions(zonegraph_server PRIVATE ZONEGRAPH_HAVE_POSTGRES)
+  endif()
+
+  if(ZONEGRAPH_BUILD_TESTS)
+    set(ZONEGRAPH_API_TEST_LIBS zonegraph_grpc zonegraph_sqlite)
+    if(ZONEGRAPH_HAVE_POSTGRES)
+      list(APPEND ZONEGRAPH_API_TEST_LIBS zonegraph_postgres)
+    endif()
+    zonegraph_add_test(api_test
+      LIBS ${ZONEGRAPH_API_TEST_LIBS}
+      DEFS ${ZONEGRAPH_STORE_TEST_DEFS})
+  endif()
 
   add_executable(zonegraph_cli tools/zonegraph_cli.cc)
   target_link_libraries(zonegraph_cli PRIVATE ${ZONEGRAPH_PROTO_LIB})
+
+  add_executable(city tools/city.cc)
+  target_link_libraries(city PRIVATE zonegraph_core ${ZONEGRAPH_PROTO_LIB})
 else()
   message(STATUS "zonegraph_server and zonegraph_cli are disabled "
                  "(gRPC/Protobuf unavailable)")
@@ -254,6 +282,13 @@ endif()
 if(SQLite3_FOUND)
   add_executable(gen_zones tools/gen_zones.cc)
   target_link_libraries(gen_zones PRIVATE zonegraph_sqlite)
+
+  add_executable(bench_stores tools/bench_stores.cc)
+  target_link_libraries(bench_stores PRIVATE zonegraph_sqlite)
+  if(ZONEGRAPH_HAVE_POSTGRES)
+    target_link_libraries(bench_stores PRIVATE zonegraph_postgres)
+    target_compile_definitions(bench_stores PRIVATE ZONEGRAPH_HAVE_POSTGRES)
+  endif()
 endif()
 
 

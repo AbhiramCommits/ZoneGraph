@@ -153,6 +153,7 @@ grpc::Status ZoneServiceGrpc::CreateZone(grpc::ServerContext*,
   if (!FromProtoZone(request->zone(), &zone, &error)) {
     return ToGrpcStatus(error);
   }
+  const std::lock_guard<std::mutex> lock(write_mutex_);
   auto created = context_.zone_service->CreateZone(zone);
   if (!created.ok())
     return ToGrpcStatus(created.status());
@@ -190,6 +191,7 @@ grpc::Status ZoneServiceGrpc::UpdateZone(grpc::ServerContext*,
   if (!FromProtoZone(request->zone(), &zone, &error)) {
     return ToGrpcStatus(error);
   }
+  const std::lock_guard<std::mutex> lock(write_mutex_);
   const Status updated = context_.zone_service->UpdateZone(zone);
   if (!updated.ok())
     return ToGrpcStatus(updated);
@@ -209,6 +211,7 @@ grpc::Status ZoneServiceGrpc::UpdateZone(grpc::ServerContext*,
 grpc::Status ZoneServiceGrpc::DeleteZone(grpc::ServerContext*,
                                          const v1::DeleteZoneRequest* request,
                                          v1::DeleteZoneResponse*) {
+  const std::lock_guard<std::mutex> lock(write_mutex_);
   const Status deleted = context_.zone_service->DeleteZone(request->id());
   if (!deleted.ok())
     return ToGrpcStatus(deleted);
@@ -265,6 +268,7 @@ grpc::Status ZoneServiceGrpc::UpsertNoFlyZone(
   for (const v1::LatLon& vertex : request->no_fly_zone().vertices()) {
     polygon.polygon.vertices.push_back({vertex.lat(), vertex.lon()});
   }
+  const std::lock_guard<std::mutex> lock(write_mutex_);
   const Status stored = context_.zone_service->UpsertNoFlyZone(polygon);
   if (!stored.ok())
     return ToGrpcStatus(stored);

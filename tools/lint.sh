@@ -9,7 +9,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT"
+cd "$ROOT" || exit 1
 
 BUILD="${BUILD:-build-lint}"
 ENABLE_GRPC="${ZONEGRAPH_ENABLE_GRPC:-ON}"

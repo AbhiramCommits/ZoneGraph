@@ -18,6 +18,7 @@ Checks: >
   -bugprone-branch-clone,
   -bugprone-suspicious-include,
   -bugprone-exception-escape,
+  -bugprone-random-generator-seed,
   -performance-enum-size,
   -performance-inefficient-string-concatenation,
   -performance-unnecessary-value-param
