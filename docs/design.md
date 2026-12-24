@@ -24,20 +24,23 @@ Mission(id, idempotency_key, state, vehicle_id, charge_zone_id,
 
 ### Persistence
 
-`ZoneStore` is a pure-virtual interface with two in-tree implementations:
+`ZoneStore` is a pure-virtual interface with three implementations:
 
 | Backend | Storage | Notes |
 |---|---|---|
 | `MemoryZoneStore` | `std::map` behind a mutex | used by tests and by `--db=:memory:` |
 | `SqliteZoneStore` | SQLite file or `:memory:` | schema migration on open, IMMEDIATE transactions, lat/lon index for radius prefilters |
-| `PostgresZoneStore` | optional | compiled only when libpq is present (see `ZONEGRAPH_ENABLE_POSTGRES`) |
+| `PostgresZoneStore` | PostgreSQL with PostGIS | compiled when libpq is present, chosen with `--postgres`; one connection, reconnects by itself |
 
-`MissionStore` mirrors that split (`MemoryMissionStore`, `SqliteMissionStore`).
+`MissionStore` has `MemoryMissionStore` and `SqliteMissionStore`. Missions stay
+in one of these also when zones are in PostgreSQL.
 
 Radius queries always do a **bounding-box prefilter followed by exact
 haversine filtering**. The box is computed by `BoundingBoxAround()`, which uses
 the same sphere radius as `HaversineMeters()` plus a 0.1% margin, so the
-prefilter can never drop a point that is exactly at the radius.
+prefilter can never drop a point that is exactly at the radius. The PostgreSQL
+store finds candidates with `ST_DWithin` on a GiST index, 1% wider than asked,
+and then applies the same haversine test, so all stores return the same zones.
 
 `ZoneStore::Delete` is a **soft delete** (`active = false`). Listings hide
 inactive rows unless `ListOptions::include_inactive` is set; `Get` still returns
@@ -93,7 +96,7 @@ The graph can be mutated without a full rebuild:
 | `AddZone` | adds the node, evaluates edges between it and every existing zone | only pairs involving the new zone can change |
 | `RemoveZone` | drops the node and every edge touching it | removing a node cannot create edges |
 | `UpdateZone` | drops the touching edges, stores the new zone, re-evaluates them | only pairs involving the zone can change |
-| `AddNoFlyPolygon` | removes existing edges whose segment intersects the polygon | a new polygon can only block, never unblock |
+| `AddNoFlyPolygon` | removes existing edges whose segment intersects the polygon; if the id exists, removes the old polygon first | a new polygon can only block; a replaced one can also unblock |
 | `RemoveNoFlyPolygon` | re-evaluates every ordered pair whose endpoints lie in the polygon's bounding box padded by `max_range_m` | a blocked segment that passes through the box has both endpoints within one hop of it |
 
 `TopologyGraph::Equals` compares zones, polygons, constraints and adjacency
@@ -110,6 +113,8 @@ seed.
 distinct remaining-range values is data-dependent and a layered graph would need
 an arbitrary bucketing parameter. Implementation:
 
+* the search is A*: labels are expanded by `cost` plus the straight line to the
+  destination, which is never longer than the route;
 * each label carries `(cost, distance, remaining, stops, parent)`;
 * `cost = distance + 1e-6 * stops`, so the primary objective is distance and
   the tie-break is fewer charge stops (1 µs of "distance" is far below any
@@ -117,12 +122,16 @@ an arbitrary bucketing parameter. Implementation:
 * a hop is allowed iff `remaining >= hop_distance + reserve_margin_m`;
 * arriving at a CHARGE zone emits **two** labels: the raw arrival (no refill)
   and a refilled label with `remaining = vehicle_range_m` and `stops + 1`;
-* a label is discarded when an already-settled label at the same zone has
-  `cost <=` and `remaining >=` (Pareto dominance);
-* because labels are expanded in non-decreasing cost, the first label popped at
-  the destination is optimal;
+* a label is discarded, before it is queued, when another label at the same zone
+  has `cost <=` and `remaining >=` (Pareto dominance);
+* the first label popped at the destination is optimal, because no label still
+  in the queue can lead to a cheaper one;
 * the parent chain records which labels were refills, which is how
   `Path::charge_zone_ids` is filled in.
+
+`TopologyTest.ChargeAwareRoutesMatchAnIndependentCalculation` compares every
+route in 60 random networks with a second method: shortest distances between all
+zones, then shortest distances over start, chargers and destination.
 
 Failure returns `kNotFound` with a reason string built by `ExplainNoRoute`,
 e.g. `no route from 'A' to 'Z': direct segment blocked by no-fly polygon NF-7`.
@@ -149,9 +158,9 @@ e.g. `no route from 'A' to 'Z': direct segment blocked by no-fly polygon NF-7`.
 
 ### Critical section and the "no partial reservation" invariant
 
-`Allocator` owns a single `std::mutex`. `AllocateMission` runs the entire
-sequence — idempotency lookup, path computation, inventory check, reservation,
-persistence — while holding it. The order is deliberate:
+`Allocator` owns a single `std::mutex`. `AllocateMission` holds it for steps 1
+and 2, computes the path without it, and holds it again from step 4 to the end,
+where it first repeats step 2 in case the same request won in the meantime:
 
 1. validate the request;
 2. resolve idempotency (`kInvalidArgument` if the key is reused with a
@@ -164,6 +173,9 @@ persistence — while holding it. The order is deliberate:
 6. apply the reservation to memory, then write mission + idempotency +
    inventory through `MissionStore` in **one transaction**; if the write fails
    the in-memory reservation is rolled back.
+
+Step 6 writes only the vehicle and the charge zone that changed. State changes
+follow the same rule: if the write fails, memory goes back to what it was.
 
 Because steps 5 and 6 are in the same critical section, and step 5 performs no
 mutation, a conflict can never consume a resource. `MissionTest.ChargeSlotConflictDoesNotConsumeVehicle`
@@ -192,7 +204,10 @@ that does not exist.
 
 A `kReserved` mission past `reservation_ttl` or a `kExecuting` mission past
 `execution_ttl` transitions to `kFailed` and returns its vehicle and charge
-slot. Reaping is idempotent: already-terminal missions are skipped.
+slot. The reaper looks only at missions that are not finished.
+
+Deadlines are stored as milliseconds since 1970 and turned back into steady-clock
+times on load, so they keep running while the server is down.
 
 ### Metrics
 
@@ -225,9 +240,9 @@ INVALID_ARGUMENT`, `kNotFound -> NOT_FOUND`, `kAlreadyExists -> ALREADY_EXISTS`,
 ## 6. Threading model
 
 * `ZoneStore` / `MissionStore` implementations guard their own state.
-* `TopologyGraph` is **not** internally synchronised. In the server it is only
-  mutated from gRPC handler threads; production deployments that mutate
-  topology concurrently with route queries should add an external
-  reader/writer lock. This is called out in the README's limitations.
-* `Allocator` is fully synchronised by one mutex; that mutex is the
-  serialisation point for reservations and is what makes the allocation atomic.
+* `TopologyGraph` has a reader/writer lock: route queries run side by side,
+  changes run alone.
+* The gRPC layer lets one zone change through at a time, so the store and the
+  graph see changes in the same order.
+* `Allocator` is synchronised by one mutex; that mutex is the serialisation
+  point for reservations and is what makes the allocation atomic.
