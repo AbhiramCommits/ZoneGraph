@@ -1,0 +1,9 @@
+[out:json][timeout:90][bbox:52.480,13.370,52.525,13.460];
+(
+  way["landuse"~"^(residential|commercial|retail)$"];
+  way["amenity"~"^(school|hospital|kindergarten|prison)$"];
+  way["railway"="station"];
+  nwr["amenity"="charging_station"];
+  nwr["shop"="supermarket"];
+);
+out geom;
