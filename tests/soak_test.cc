@@ -25,6 +25,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "zonegraph/mission.h"
@@ -291,6 +292,42 @@ TEST(SoakTest, ConcurrentAllocationPreservesResourceAccounting) {
   for (int i = 0; i < kIdempotentKeys; ++i) {
     EXPECT_LE(per_key["hot-key-" + std::to_string(i)], 1);
   }
+}
+
+// Zones change while routes are being computed, as they do in the server.
+TEST(SoakTest, GraphChangesWhileRoutesAreComputed) {
+  TopologyGraph graph = MakeSoakGraph();
+  const std::unordered_map<std::string, Zone> zones = graph.zones();
+  std::vector<std::string> ids;
+  for (const auto& [id, zone] : zones)
+    ids.push_back(id);
+  const TopologyGraph original = graph;
+
+  std::atomic<bool> stop{false};
+  std::atomic<int> routes{0};
+  std::vector<std::thread> readers;
+  for (int t = 0; t < 4; ++t) {
+    readers.emplace_back([&, t] {
+      for (std::size_t i = static_cast<std::size_t>(t); !stop.load(); ++i) {
+        const std::string& from = ids[i % ids.size()];
+        const std::string& to = ids[(i * 7 + 3) % ids.size()];
+        graph.ShortestPath(from, to);
+        graph.FeasiblePathWithCharging(from, to, 4000.0);
+        graph.Summary();
+        ++routes;
+      }
+    });
+  }
+  for (int round = 0; round < 200 || routes.load() < 200; ++round) {
+    Zone extra = zones.at(ids.front());
+    extra.id = "extra";
+    ASSERT_TRUE(graph.AddZone(extra).ok());
+    ASSERT_TRUE(graph.RemoveZone("extra").ok());
+  }
+  stop.store(true);
+  for (std::thread& reader : readers)
+    reader.join();
+  EXPECT_TRUE(graph == original);
 }
 
 }  // namespace

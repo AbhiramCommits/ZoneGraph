@@ -6,9 +6,11 @@
 #include <cmath>
 #include <deque>
 #include <functional>
+#include <mutex>
 #include <queue>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace zonegraph {
@@ -74,6 +76,11 @@ bool TopologyGraph::CanConnect(const Zone& source,
 }
 
 void TopologyGraph::Build() {
+  const WriteLock lock(mutex_.value);
+  BuildLocked();
+}
+
+void TopologyGraph::BuildLocked() {
   adjacency_.clear();
   for (const auto& [id, zone] : zones_)
     adjacency_[id];
@@ -207,6 +214,7 @@ void TopologyGraph::ReconnectZone(const std::string& id) {
 // ---------------------------------------------------------------------------
 
 Status TopologyGraph::AddZone(const Zone& zone) {
+  const WriteLock lock(mutex_.value);
   if (zones_.find(zone.id) != zones_.end()) {
     return Status::AlreadyExists("zone already exists: " + zone.id);
   }
@@ -216,6 +224,7 @@ Status TopologyGraph::AddZone(const Zone& zone) {
 }
 
 Status TopologyGraph::RemoveZone(const std::string& id) {
+  const WriteLock lock(mutex_.value);
   const auto it = zones_.find(id);
   if (it == zones_.end()) {
     return Status::NotFound("no such zone: " + id);
@@ -226,6 +235,7 @@ Status TopologyGraph::RemoveZone(const std::string& id) {
 }
 
 Status TopologyGraph::UpdateZone(const Zone& zone) {
+  const WriteLock lock(mutex_.value);
   const auto it = zones_.find(zone.id);
   if (it == zones_.end()) {
     return Status::NotFound("no such zone: " + zone.id);
@@ -238,10 +248,15 @@ Status TopologyGraph::UpdateZone(const Zone& zone) {
 }
 
 Status TopologyGraph::AddNoFlyPolygon(const NoFlyPolygon& polygon) {
+  const WriteLock lock(mutex_.value);
+  // Replacing a polygon can also open routes where the old one was.
+  if (polygons_.count(polygon.id) > 0)
+    RemoveNoFlyPolygonLocked(polygon.id);
   polygons_[polygon.id] = polygon;
   if (polygon.polygon.vertices.size() < 3)
     return Status::Ok();
-  // Adding a polygon can only remove edges, so filter each adjacency list.
+  // From here on the polygon can only remove edges, so filter each adjacency
+  // list.
   for (auto& [from_id, neighbours] : adjacency_) {
     const Zone& from = zones_.at(from_id);
     neighbours.erase(std::remove_if(neighbours.begin(), neighbours.end(),
@@ -257,6 +272,11 @@ Status TopologyGraph::AddNoFlyPolygon(const NoFlyPolygon& polygon) {
 }
 
 Status TopologyGraph::RemoveNoFlyPolygon(const std::string& id) {
+  const WriteLock lock(mutex_.value);
+  return RemoveNoFlyPolygonLocked(id);
+}
+
+Status TopologyGraph::RemoveNoFlyPolygonLocked(const std::string& id) {
   const auto it = polygons_.find(id);
   if (it == polygons_.end()) {
     return Status::NotFound("no such no-fly polygon: " + id);
@@ -313,11 +333,30 @@ Status TopologyGraph::RemoveNoFlyPolygon(const std::string& id) {
 // ---------------------------------------------------------------------------
 
 bool TopologyGraph::HasZone(const std::string& id) const {
+  const ReadLock lock(mutex_.value);
+  return HasZoneLocked(id);
+}
+
+StatusOr<Zone> TopologyGraph::GetZone(const std::string& id) const {
+  const ReadLock lock(mutex_.value);
+  const auto it = zones_.find(id);
+  if (it == zones_.end())
+    return Status::NotFound("no such zone: " + id);
+  return it->second;
+}
+
+std::size_t TopologyGraph::ZoneCount() const {
+  const ReadLock lock(mutex_.value);
+  return zones_.size();
+}
+
+bool TopologyGraph::HasZoneLocked(const std::string& id) const {
   return zones_.find(id) != zones_.end();
 }
 
 bool TopologyGraph::HasEdge(const std::string& from_id,
                             const std::string& to_id) const {
+  const ReadLock lock(mutex_.value);
   const auto it = adjacency_.find(from_id);
   if (it == adjacency_.end())
     return false;
@@ -328,6 +367,11 @@ bool TopologyGraph::HasEdge(const std::string& from_id,
 }
 
 std::size_t TopologyGraph::EdgeCount() const {
+  const ReadLock lock(mutex_.value);
+  return EdgeCountLocked();
+}
+
+std::size_t TopologyGraph::EdgeCountLocked() const {
   std::size_t count = 0;
   for (const auto& [id, neighbours] : adjacency_)
     count += neighbours.size();
@@ -336,6 +380,7 @@ std::size_t TopologyGraph::EdgeCount() const {
 
 StatusOr<std::vector<Neighbor>> TopologyGraph::Neighbors(
     const std::string& id) const {
+  const ReadLock lock(mutex_.value);
   const auto it = adjacency_.find(id);
   if (it == adjacency_.end()) {
     return Status::NotFound("no such zone: " + id);
@@ -373,9 +418,10 @@ std::string TopologyGraph::ExplainNoRoute(const std::string& from_id,
 
 StatusOr<Path> TopologyGraph::ShortestPath(const std::string& from_id,
                                            const std::string& to_id) const {
-  if (!HasZone(from_id))
+  const ReadLock lock(mutex_.value);
+  if (!HasZoneLocked(from_id))
     return Status::NotFound("no such zone: " + from_id);
-  if (!HasZone(to_id))
+  if (!HasZoneLocked(to_id))
     return Status::NotFound("no such zone: " + to_id);
   if (from_id == to_id) {
     Path path;
@@ -435,13 +481,23 @@ namespace {
 
 // A label in the (zone, remaining_range) state-space search.
 struct ChargeLabel {
-  double cost = 0.0;       // distance + stop penalty (search key)
+  double cost = 0.0;       // distance + stop penalty
   double distance = 0.0;   // real travelled distance
   double remaining = 0.0;  // range left in the battery on arrival
   int stops = 0;
-  bool recharged = false;  // this label arrived by refilling at `zone`
-  std::string zone;
+  bool recharged = false;  // this label arrived by refilling at its zone
+  bool dominated = false;  // a later label at the same zone is no worse
+  int node = 0;
   int parent = -1;
+};
+
+// What the search knows about a zone it has reached.
+struct SearchNode {
+  const std::string* id = nullptr;
+  const std::vector<Neighbor>* neighbours = nullptr;
+  bool charges = false;
+  double to_goal = 0.0;     // straight line, so never more than the route
+  std::vector<int> labels;  // labels here that no other label dominates
 };
 
 }  // namespace
@@ -449,9 +505,10 @@ struct ChargeLabel {
 StatusOr<Path> TopologyGraph::FeasiblePathWithCharging(
     const std::string& from_id, const std::string& to_id,
     double vehicle_range_m) const {
-  if (!HasZone(from_id))
+  const ReadLock lock(mutex_.value);
+  if (!HasZoneLocked(from_id))
     return Status::NotFound("no such zone: " + from_id);
-  if (!HasZone(to_id))
+  if (!HasZoneLocked(to_id))
     return Status::NotFound("no such zone: " + to_id);
   if (std::isnan(vehicle_range_m) || vehicle_range_m <= 0.0) {
     return Status::InvalidArgument("vehicle_range_m must be a positive number");
@@ -463,70 +520,93 @@ StatusOr<Path> TopologyGraph::FeasiblePathWithCharging(
   }
 
   const double margin = constraints_.reserve_margin_m;
+  const LatLon goal_location = zones_.at(to_id).location;
   std::deque<ChargeLabel> labels;
-  std::unordered_map<std::string, std::vector<int>> settled;
+  std::deque<SearchNode> nodes;
+  std::unordered_map<std::string_view, int> node_index;
 
+  auto node_of = [&](const std::string& id) {
+    const auto [it, added] =
+        node_index.emplace(id, static_cast<int>(nodes.size()));
+    if (added) {
+      const Zone& zone = zones_.at(id);
+      SearchNode node;
+      node.id = &zone.id;
+      node.neighbours = &adjacency_.at(id);
+      node.charges = zone.type == ZoneType::kCharge;
+      // A hair less than the distance, so rounding cannot make it too long.
+      node.to_goal =
+          HaversineMeters(zone.location, goal_location) * (1.0 - 1e-9);
+      nodes.push_back(std::move(node));
+    }
+    return it->second;
+  };
+
+  // A* on cost + straight line to the goal.
   using QEntry = std::pair<double, int>;
   std::priority_queue<QEntry, std::vector<QEntry>, std::greater<QEntry>> queue;
 
-  auto push_label = [&](const std::string& zone, double distance,
-                        double remaining, int stops, bool recharged,
-                        int parent) {
-    ChargeLabel label;
-    label.zone = zone;
-    label.distance = distance;
-    label.remaining = remaining;
-    label.stops = stops;
-    label.recharged = recharged;
-    label.parent = parent;
-    label.cost = distance + kChargeStopPenalty * static_cast<double>(stops);
-    labels.push_back(std::move(label));
-    queue.emplace(labels.back().cost, static_cast<int>(labels.size()) - 1);
+  auto push_label = [&](ChargeLabel label) {
+    label.cost =
+        label.distance + kChargeStopPenalty * static_cast<double>(label.stops);
+    SearchNode& node = nodes[static_cast<std::size_t>(label.node)];
+    for (const int index : node.labels) {
+      const ChargeLabel& other = labels[static_cast<std::size_t>(index)];
+      if (other.cost <= label.cost + 1e-12 &&
+          other.remaining >= label.remaining - kEpsilon)
+        return;
+    }
+    node.labels.erase(
+        std::remove_if(node.labels.begin(), node.labels.end(),
+                       [&](int index) {
+                         ChargeLabel& other =
+                             labels[static_cast<std::size_t>(index)];
+                         other.dominated = label.cost <= other.cost &&
+                                           label.remaining >= other.remaining;
+                         return other.dominated;
+                       }),
+        node.labels.end());
+    const int index = static_cast<int>(labels.size());
+    node.labels.push_back(index);
+    queue.emplace(label.cost + node.to_goal, index);
+    labels.push_back(label);
   };
 
-  push_label(from_id, 0.0, vehicle_range_m, 0, false, -1);
+  ChargeLabel first;
+  first.remaining = vehicle_range_m;
+  first.node = node_of(from_id);
+  push_label(first);
+  const int goal_node = node_of(to_id);
 
   int goal = -1;
   while (!queue.empty()) {
-    const auto [cost, index] = queue.top();
+    const int index = queue.top().second;
     queue.pop();
-    if (cost > labels[static_cast<std::size_t>(index)].cost + 1e-12)
+    const ChargeLabel label = labels[static_cast<std::size_t>(index)];
+    if (label.dominated)
       continue;
-
-    const ChargeLabel& label = labels[static_cast<std::size_t>(index)];
-    bool dominated = false;
-    for (int settled_index : settled[label.zone]) {
-      const ChargeLabel& other =
-          labels[static_cast<std::size_t>(settled_index)];
-      if (other.cost <= label.cost + 1e-12 &&
-          other.remaining >= label.remaining - kEpsilon) {
-        dominated = true;
-        break;
-      }
-    }
-    if (dominated)
-      continue;
-    settled[label.zone].push_back(index);
-
-    if (label.zone == to_id) {
+    if (label.node == goal_node) {
       goal = index;
       break;
     }
 
-    const auto it = adjacency_.find(label.zone);
-    if (it == adjacency_.end())
-      continue;
-    for (const Neighbor& neighbour : it->second) {
-      const double need = neighbour.distance_m + margin;
-      if (label.remaining + kEpsilon < need)
+    const std::vector<Neighbor>& neighbours =
+        *nodes[static_cast<std::size_t>(label.node)].neighbours;
+    for (const Neighbor& neighbour : neighbours) {
+      if (label.remaining + kEpsilon < neighbour.distance_m + margin)
         continue;
-      const double arrived =
-          std::max(0.0, label.remaining - neighbour.distance_m);
-      push_label(neighbour.zone_id, label.distance + neighbour.distance_m,
-                 arrived, label.stops, false, index);
-      if (zones_.at(neighbour.zone_id).type == ZoneType::kCharge) {
-        push_label(neighbour.zone_id, label.distance + neighbour.distance_m,
-                   vehicle_range_m, label.stops + 1, true, index);
+      ChargeLabel next;
+      next.node = node_of(neighbour.zone_id);
+      next.parent = index;
+      next.distance = label.distance + neighbour.distance_m;
+      next.remaining = std::max(0.0, label.remaining - neighbour.distance_m);
+      next.stops = label.stops;
+      push_label(next);
+      if (nodes[static_cast<std::size_t>(next.node)].charges) {
+        next.remaining = vehicle_range_m;
+        next.stops += 1;
+        next.recharged = true;
+        push_label(next);
       }
     }
   }
@@ -538,28 +618,29 @@ StatusOr<Path> TopologyGraph::FeasiblePathWithCharging(
         std::to_string(static_cast<long long>(vehicle_range_m)) + " m");
   }
 
-  std::vector<std::string> ids;
-  std::vector<std::string> charge_zone_ids;
-  int cursor = goal;
-  while (cursor >= 0) {
+  Path path;
+  for (int cursor = goal; cursor >= 0;) {
     const ChargeLabel& label = labels[static_cast<std::size_t>(cursor)];
-    ids.push_back(label.zone);
+    const std::string& id = *nodes[static_cast<std::size_t>(label.node)].id;
+    path.zone_ids.push_back(id);
     if (label.recharged)
-      charge_zone_ids.push_back(label.zone);
+      path.charge_zone_ids.push_back(id);
     cursor = label.parent;
   }
-  std::reverse(ids.begin(), ids.end());
-  std::reverse(charge_zone_ids.begin(), charge_zone_ids.end());
-  const ChargeLabel& final_label = labels[static_cast<std::size_t>(goal)];
-  Path path;
-  path.zone_ids = std::move(ids);
-  path.total_distance_m = final_label.distance;
-  path.charge_stops = final_label.stops;
-  path.charge_zone_ids = std::move(charge_zone_ids);
+  std::reverse(path.zone_ids.begin(), path.zone_ids.end());
+  std::reverse(path.charge_zone_ids.begin(), path.charge_zone_ids.end());
+  const ChargeLabel& last = labels[static_cast<std::size_t>(goal)];
+  path.total_distance_m = last.distance;
+  path.charge_stops = last.stops;
   return path;
 }
 
 std::size_t TopologyGraph::ComponentCount() const {
+  const ReadLock lock(mutex_.value);
+  return ComponentCountLocked();
+}
+
+std::size_t TopologyGraph::ComponentCountLocked() const {
   std::unordered_map<std::string, std::size_t> index;
   std::vector<std::string> ids;
   ids.reserve(zones_.size());
@@ -599,14 +680,15 @@ std::size_t TopologyGraph::ComponentCount() const {
 }
 
 TopologySummary TopologyGraph::Summary() const {
+  const ReadLock lock(mutex_.value);
   TopologySummary summary;
   summary.zone_count = zones_.size();
   for (const auto& [id, zone] : zones_) {
     if (zone.active)
       ++summary.active_zone_count;
   }
-  summary.edge_count = EdgeCount();
-  summary.component_count = ComponentCount();
+  summary.edge_count = EdgeCountLocked();
+  summary.component_count = ComponentCountLocked();
   summary.no_fly_polygon_count = polygons_.size();
   summary.average_degree = zones_.empty()
                                ? 0.0
@@ -618,6 +700,11 @@ TopologySummary TopologyGraph::Summary() const {
 }
 
 bool TopologyGraph::Equals(const TopologyGraph& other) const {
+  if (this == &other)
+    return true;
+  ReadLock mine(mutex_.value, std::defer_lock);
+  ReadLock theirs(other.mutex_.value, std::defer_lock);
+  std::lock(mine, theirs);
   if (constraints_.max_range_m != other.constraints_.max_range_m)
     return false;
   if (constraints_.reserve_margin_m != other.constraints_.reserve_margin_m) {
