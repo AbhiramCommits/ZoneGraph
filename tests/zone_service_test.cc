@@ -1,47 +1,19 @@
 // Copyright 2026 ZoneGraph Authors
 //
-// The SAME service-level test body runs against both ZoneStore backends.
+// The SAME service-level test body runs against every ZoneStore backend.
 
 #include "zonegraph/zone_service.h"
 
 #include <gtest/gtest.h>
 
-#include <functional>
 #include <memory>
-#include <ostream>
 #include <string>
 #include <vector>
 
-#include "zonegraph/memory_zone_store.h"
-#include "zonegraph/sqlite_zone_store.h"
+#include "backends.h"
 
 namespace zonegraph {
 namespace {
-
-struct Backend {
-  std::string name;
-  std::function<std::unique_ptr<ZoneStore>()> make;
-};
-
-// Makes gtest print the backend name instead of a raw byte dump, which keeps
-// ctest test names readable.
-void PrintTo(const Backend& backend, std::ostream* os) {
-  *os << backend.name;
-}
-
-std::string BackendName(const ::testing::TestParamInfo<Backend>& info) {
-  return info.param.name;
-}
-
-std::unique_ptr<ZoneStore> MakeMemory() {
-  return std::make_unique<MemoryZoneStore>();
-}
-
-std::unique_ptr<ZoneStore> MakeSqlite() {
-  auto store = SqliteZoneStore::Open(":memory:");
-  EXPECT_TRUE(store.ok()) << store.status().ToString();
-  return std::unique_ptr<ZoneStore>(std::move(store).value().release());
-}
 
 class ZoneServiceTest : public ::testing::TestWithParam<Backend> {
  protected:
@@ -65,9 +37,7 @@ class ZoneServiceTest : public ::testing::TestWithParam<Backend> {
 };
 
 INSTANTIATE_TEST_SUITE_P(Backends, ZoneServiceTest,
-                         ::testing::Values(Backend{"memory", MakeMemory},
-                                           Backend{"sqlite", MakeSqlite}),
-                         BackendName);
+                         ::testing::ValuesIn(Backends()), BackendName);
 
 TEST_P(ZoneServiceTest, CreateZoneValidatesAndStores) {
   const Zone zone = MakeZone("z1", ZoneType::kDelivery, 37.0, -122.0);

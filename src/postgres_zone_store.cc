@@ -4,7 +4,9 @@
 
 #include <libpq-fe.h>
 
+#include <algorithm>
 #include <charconv>
+#include <cstdio>
 #include <cstdlib>
 #include <iomanip>
 #include <sstream>
@@ -15,10 +17,19 @@ namespace zonegraph {
 namespace {
 
 Status PgStatus(PGconn* connection, const std::string& context) {
-  const char* message = PQerrorMessage(connection);
-  return Status::Internal(context + ": " +
-                          (message != nullptr ? std::string(message)
-                                              : std::string("unknown error")));
+  return Status::Internal(context + ": " + PQerrorMessage(connection));
+}
+
+// Text that reads back as the same number. std::to_string would
+// keep only six decimals.
+std::string Number(double value) {
+  char buffer[64];
+  const int length = std::snprintf(buffer, sizeof(buffer), "%.17g", value);
+  return std::string(buffer, static_cast<std::size_t>(length));
+}
+
+const char* Bool(bool value) {
+  return value ? "true" : "false";
 }
 
 const char* kZoneColumns = "id, type, lat, lon, capacity, charge_slots, active";
@@ -116,6 +127,10 @@ StatusOr<std::unique_ptr<PostgresZoneStore>> PostgresZoneStore::Open(
   return store;
 }
 
+void PostgresZoneStore::ResultDeleter::operator()(PGresult* result) const {
+  PQclear(result);
+}
+
 PostgresZoneStore::~PostgresZoneStore() {
   if (connection_ != nullptr)
     PQfinish(connection_);
@@ -123,7 +138,11 @@ PostgresZoneStore::~PostgresZoneStore() {
 
 Status PostgresZoneStore::Migrate() {
   std::lock_guard<std::mutex> lock(mutex_);
+  // The lock makes servers that start together take turns: two of them running
+  // CREATE EXTENSION IF NOT EXISTS at once would make one fail.
   static const char* kDdl =
+      "SET client_min_messages = warning;"
+      "SELECT pg_advisory_xact_lock(7203114);"
       "CREATE EXTENSION IF NOT EXISTS postgis;"
       "CREATE TABLE IF NOT EXISTS zones("
       "  id text PRIMARY KEY,"
@@ -147,300 +166,202 @@ Status PostgresZoneStore::Migrate() {
       "CREATE INDEX IF NOT EXISTS idx_polygons_geog "
       "  ON no_fly_polygons USING GIST (geog);";
 
-  PGresult* result = PQexec(connection_, kDdl);
-  if (result == nullptr || PQresultStatus(result) != PGRES_COMMAND_OK) {
-    const Status status = PgStatus(connection_, "PostgreSQL migration failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
-  PQclear(result);
+  const Result result(PQexec(connection_, kDdl));
+  if (PQresultStatus(result.get()) != PGRES_COMMAND_OK)
+    return PgStatus(connection_, "PostgreSQL migration failed");
+  Configure();
   return Status::Ok();
 }
 
 Status PostgresZoneStore::Create(const Zone& zone) {
   std::lock_guard<std::mutex> lock(mutex_);
-  const char* params[9];
-  const std::string type_value = std::to_string(ZoneTypeToInt(zone.type));
-  const std::string lat = std::to_string(zone.location.lat);
-  const std::string lon = std::to_string(zone.location.lon);
-  const std::string capacity = std::to_string(zone.capacity);
-  const std::string slots = std::to_string(zone.charge_slots);
-  const std::string active = zone.active ? "true" : "false";
-  params[0] = zone.id.c_str();
-  params[1] = type_value.c_str();
-  params[2] = lat.c_str();
-  params[3] = lon.c_str();
-  params[4] = capacity.c_str();
-  params[5] = slots.c_str();
-  params[6] = active.c_str();
-  params[7] = lon.c_str();  // ST_MakePoint(lon, lat)
-  params[8] = lat.c_str();
-
-  PGresult* result = PQexecParams(
-      connection_,
+  const Result result = Run(
       "INSERT INTO zones(id, type, lat, lon, capacity, charge_slots, active, "
-      "geog) VALUES($1, $2, $3, $4, $5, $6, $7, "
-      "ST_SetSRID(ST_MakePoint($8, $9::double precision), 4326)::geography) "
-      "ON CONFLICT (id) DO NOTHING",
-      9, nullptr, params, nullptr, nullptr, 0);
-  const bool unique_violation =
-      result != nullptr && PQresultStatus(result) == PGRES_FATAL_ERROR &&
-      std::string(PQresultErrorField(result, PG_DIAG_SQLSTATE)) == "23505";
-  if (unique_violation) {
-    PQclear(result);
+      "geog) VALUES($1, $2, $3::double precision, $4::double precision, $5, "
+      "$6, $7, ST_SetSRID(ST_MakePoint($4::double precision, "
+      "$3::double precision), 4326)::geography) ON CONFLICT (id) DO NOTHING",
+      {zone.id, std::to_string(ZoneTypeToInt(zone.type)),
+       Number(zone.location.lat), Number(zone.location.lon),
+       std::to_string(zone.capacity), std::to_string(zone.charge_slots),
+       Bool(zone.active)},
+      /*read_only=*/false);
+  if (PQresultStatus(result.get()) != PGRES_COMMAND_OK)
+    return PgStatus(connection_, "insert zone failed");
+  if (ParseInt(PQcmdTuples(result.get())) == 0)
     return Status::AlreadyExists("zone already exists: " + zone.id);
-  }
-  if (result == nullptr || PQresultStatus(result) != PGRES_COMMAND_OK) {
-    const Status status = PgStatus(connection_, "insert zone failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
-  const char* affected = PQcmdTuples(result);
-  const bool inserted = ParseInt(affected) > 0;
-  PQclear(result);
-  if (!inserted) {
-    return Status::AlreadyExists("zone already exists: " + zone.id);
-  }
   return Status::Ok();
 }
 
 StatusOr<Zone> PostgresZoneStore::Get(const std::string& id) const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  const char* params[1] = {id.c_str()};
-  PGresult* result = PQexecParams(
-      connection_,
-      (std::string("SELECT ") + kZoneColumns + " FROM zones WHERE id = $1")
-          .c_str(),
-      1, nullptr, params, nullptr, nullptr, 0);
-  if (result == nullptr || PQresultStatus(result) != PGRES_TUPLES_OK) {
-    const Status status = PgStatus(connection_, "select zone failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
-  if (PQntuples(result) == 0) {
-    PQclear(result);
+  auto zones = Select("WHERE id = $1", {id});
+  if (!zones.ok())
+    return zones.status();
+  if (zones->empty())
     return Status::NotFound("no such zone: " + id);
-  }
-  const Zone zone = RowToZone(result, 0);
-  PQclear(result);
-  return zone;
+  return zones->front();
 }
 
 Status PostgresZoneStore::Update(const Zone& zone) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  const std::string type_value = std::to_string(ZoneTypeToInt(zone.type));
-  const std::string lat = std::to_string(zone.location.lat);
-  const std::string lon = std::to_string(zone.location.lon);
-  const std::string capacity = std::to_string(zone.capacity);
-  const std::string slots = std::to_string(zone.charge_slots);
-  const std::string active = zone.active ? "true" : "false";
-  const char* params[7] = {type_value.c_str(), lat.c_str(),   lon.c_str(),
-                           capacity.c_str(),   slots.c_str(), active.c_str(),
-                           zone.id.c_str()};
-  PGresult* result = PQexecParams(
-      connection_,
-      "UPDATE zones SET type=$1, lat=$2, lon=$3, capacity=$4, charge_slots=$5, "
-      "active=$6, geog=ST_SetSRID(ST_MakePoint($3::double precision, "
+  return Change(
+      "UPDATE zones SET type=$1, lat=$2::double precision, "
+      "lon=$3::double precision, capacity=$4, charge_slots=$5, active=$6, "
+      "geog=ST_SetSRID(ST_MakePoint($3::double precision, "
       "$2::double precision), 4326)::geography WHERE id=$7",
-      7, nullptr, params, nullptr, nullptr, 0);
-  if (result == nullptr || PQresultStatus(result) != PGRES_COMMAND_OK) {
-    const Status status = PgStatus(connection_, "update zone failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
-  const char* affected = PQcmdTuples(result);
-  const bool updated = ParseInt(affected) > 0;
-  PQclear(result);
-  if (!updated)
-    return Status::NotFound("no such zone: " + zone.id);
-  return Status::Ok();
+      {std::to_string(ZoneTypeToInt(zone.type)), Number(zone.location.lat),
+       Number(zone.location.lon), std::to_string(zone.capacity),
+       std::to_string(zone.charge_slots), Bool(zone.active), zone.id},
+      "no such zone: " + zone.id);
 }
 
 Status PostgresZoneStore::Delete(const std::string& id) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  const char* params[1] = {id.c_str()};
-  PGresult* result =
-      PQexecParams(connection_, "UPDATE zones SET active=false WHERE id = $1",
-                   1, nullptr, params, nullptr, nullptr, 0);
-  if (result == nullptr || PQresultStatus(result) != PGRES_COMMAND_OK) {
-    const Status status = PgStatus(connection_, "delete zone failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
-  const char* affected = PQcmdTuples(result);
-  const bool updated = ParseInt(affected) > 0;
-  PQclear(result);
-  if (!updated)
-    return Status::NotFound("no such zone: " + id);
-  return Status::Ok();
+  return Change("UPDATE zones SET active=false WHERE id = $1", {id},
+                "no such zone: " + id);
 }
 
 StatusOr<std::vector<Zone>> PostgresZoneStore::ListByType(
     ZoneType type, const ListOptions& options) const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  const std::string type_value = std::to_string(ZoneTypeToInt(type));
-  const std::string include_inactive =
-      options.include_inactive ? "true" : "false";
-  const char* params[2] = {type_value.c_str(), include_inactive.c_str()};
-  PGresult* result = PQexecParams(
-      connection_,
-      (std::string("SELECT ") + kZoneColumns +
-       " FROM zones WHERE type = $1 AND (active OR $2::boolean) ORDER BY id")
-          .c_str(),
-      2, nullptr, params, nullptr, nullptr, 0);
-  if (result == nullptr || PQresultStatus(result) != PGRES_TUPLES_OK) {
-    const Status status = PgStatus(connection_, "list zones failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
-  std::vector<Zone> zones;
-  zones.reserve(static_cast<std::size_t>(PQntuples(result)));
-  for (int row = 0; row < PQntuples(result); ++row) {
-    zones.push_back(RowToZone(result, row));
-  }
-  PQclear(result);
-  return zones;
+  return Select(
+      "WHERE type = $1 AND (active OR $2::boolean) ORDER BY id",
+      {std::to_string(ZoneTypeToInt(type)), Bool(options.include_inactive)});
 }
 
 StatusOr<std::vector<Zone>> PostgresZoneStore::ListAll(
     const ListOptions& options) const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  const std::string include_inactive =
-      options.include_inactive ? "true" : "false";
-  const char* params[1] = {include_inactive.c_str()};
-  PGresult* result =
-      PQexecParams(connection_,
-                   (std::string("SELECT ") + kZoneColumns +
-                    " FROM zones WHERE (active OR $1::boolean) ORDER BY id")
-                       .c_str(),
-                   1, nullptr, params, nullptr, nullptr, 0);
-  if (result == nullptr || PQresultStatus(result) != PGRES_TUPLES_OK) {
-    const Status status = PgStatus(connection_, "list zones failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
-  std::vector<Zone> zones;
-  zones.reserve(static_cast<std::size_t>(PQntuples(result)));
-  for (int row = 0; row < PQntuples(result); ++row) {
-    zones.push_back(RowToZone(result, row));
-  }
-  PQclear(result);
-  return zones;
+  return Select("WHERE active OR $1::boolean ORDER BY id",
+                {Bool(options.include_inactive)});
 }
 
 StatusOr<std::vector<Zone>> PostgresZoneStore::ListWithinRadius(
     LatLon center, double radius_m, const ListOptions& options) const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  const std::string lat = std::to_string(center.lat);
-  const std::string lon = std::to_string(center.lon);
-  const std::string radius = std::to_string(radius_m);
-  const std::string include_inactive =
-      options.include_inactive ? "true" : "false";
-  const char* params[4] = {lon.c_str(), lat.c_str(), radius.c_str(),
-                           include_inactive.c_str()};
-  // ST_DWithin on geography is a true geodesic distance test, so no extra
-  // haversine filter is required.
-  PGresult* result = PQexecParams(
-      connection_,
-      (std::string("SELECT ") + kZoneColumns +
-       " FROM zones WHERE (active OR $4::boolean) AND ST_DWithin(geog, "
-       "ST_SetSRID(ST_MakePoint($1::double precision, $2::double precision), "
-       "4326)::geography, $3::double precision) ORDER BY id")
-          .c_str(),
-      4, nullptr, params, nullptr, nullptr, 0);
-  if (result == nullptr || PQresultStatus(result) != PGRES_TUPLES_OK) {
-    const Status status = PgStatus(connection_, "radius query failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
-  std::vector<Zone> zones;
-  zones.reserve(static_cast<std::size_t>(PQntuples(result)));
-  for (int row = 0; row < PQntuples(result); ++row) {
-    zones.push_back(RowToZone(result, row));
-  }
-  PQclear(result);
+  // PostGIS measures on an ellipsoid or on a sphere of a slightly different
+  // size. It finds the candidates through its index, and HaversineMeters then
+  // decides, as it does for routes and in the other stores. A sphere and the
+  // ellipsoid differ by less than 1%.
+  auto zones = Select(
+      "WHERE (active OR $4::boolean) AND ST_DWithin(geog, "
+      "ST_SetSRID(ST_MakePoint($1::double precision, $2::double precision), "
+      "4326)::geography, $3::double precision) ORDER BY id",
+      {Number(center.lon), Number(center.lat), Number(radius_m * 1.01 + 1.0),
+       Bool(options.include_inactive)});
+  if (!zones.ok())
+    return zones;
+  zones->erase(std::remove_if(zones->begin(), zones->end(),
+                              [&](const Zone& zone) {
+                                return HaversineMeters(center, zone.location) >
+                                       radius_m;
+                              }),
+               zones->end());
   return zones;
 }
 
 Status PostgresZoneStore::UpsertNoFlyPolygon(const NoFlyPolygon& polygon) {
-  std::lock_guard<std::mutex> lock(mutex_);
   const BoundingBox box = Bounds(polygon.polygon);
-  const std::string min_lat = std::to_string(box.min_lat);
-  const std::string min_lon = std::to_string(box.min_lon);
-  const std::string max_lat = std::to_string(box.max_lat);
-  const std::string max_lon = std::to_string(box.max_lon);
-  const std::string vertices = EncodePolygon(polygon.polygon);
-  const std::string wkt = EncodeWkt(polygon.polygon);
-  const char* params[7] = {
-      polygon.id.c_str(), min_lat.c_str(),  min_lon.c_str(), max_lat.c_str(),
-      max_lon.c_str(),    vertices.c_str(), wkt.c_str()};
-  PGresult* result = PQexecParams(
-      connection_,
+  return Change(
       "INSERT INTO no_fly_polygons(id, min_lat, min_lon, max_lat, max_lon, "
       "vertices, geog) VALUES($1,$2,$3,$4,$5,$6, ST_GeogFromText($7)) "
       "ON CONFLICT (id) DO UPDATE SET min_lat=EXCLUDED.min_lat, "
       "min_lon=EXCLUDED.min_lon, max_lat=EXCLUDED.max_lat, "
       "max_lon=EXCLUDED.max_lon, vertices=EXCLUDED.vertices, "
       "geog=EXCLUDED.geog",
-      7, nullptr, params, nullptr, nullptr, 0);
-  if (result == nullptr || PQresultStatus(result) != PGRES_COMMAND_OK) {
-    const Status status = PgStatus(connection_, "upsert polygon failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
-  PQclear(result);
-  return Status::Ok();
+      {polygon.id, Number(box.min_lat), Number(box.min_lon),
+       Number(box.max_lat), Number(box.max_lon), EncodePolygon(polygon.polygon),
+       EncodeWkt(polygon.polygon)},
+      "polygon was not stored: " + polygon.id);
 }
 
 Status PostgresZoneStore::DeleteNoFlyPolygon(const std::string& id) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  const char* params[1] = {id.c_str()};
-  PGresult* result =
-      PQexecParams(connection_, "DELETE FROM no_fly_polygons WHERE id = $1", 1,
-                   nullptr, params, nullptr, nullptr, 0);
-  if (result == nullptr || PQresultStatus(result) != PGRES_COMMAND_OK) {
-    const Status status = PgStatus(connection_, "delete polygon failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
-  const char* affected = PQcmdTuples(result);
-  const bool deleted = ParseInt(affected) > 0;
-  PQclear(result);
-  if (!deleted)
-    return Status::NotFound("no such no-fly polygon: " + id);
-  return Status::Ok();
+  return Change("DELETE FROM no_fly_polygons WHERE id = $1", {id},
+                "no such no-fly polygon: " + id);
 }
 
 StatusOr<std::vector<NoFlyPolygon>> PostgresZoneStore::ListNoFlyPolygons()
     const {
   std::lock_guard<std::mutex> lock(mutex_);
-  PGresult* result = PQexec(
-      connection_, "SELECT id, vertices FROM no_fly_polygons ORDER BY id");
-  if (result == nullptr || PQresultStatus(result) != PGRES_TUPLES_OK) {
-    const Status status = PgStatus(connection_, "list polygons failed");
-    if (result != nullptr)
-      PQclear(result);
-    return status;
-  }
+  const Result result =
+      Run("SELECT id, vertices FROM no_fly_polygons ORDER BY id", {},
+          /*read_only=*/true);
+  if (PQresultStatus(result.get()) != PGRES_TUPLES_OK)
+    return PgStatus(connection_, "list polygons failed");
   std::vector<NoFlyPolygon> polygons;
-  for (int row = 0; row < PQntuples(result); ++row) {
+  for (int row = 0; row < PQntuples(result.get()); ++row) {
     NoFlyPolygon polygon;
-    polygon.id = PQgetvalue(result, row, 0);
-    polygon.polygon = DecodePolygon(PQgetvalue(result, row, 1));
+    polygon.id = PQgetvalue(result.get(), row, 0);
+    polygon.polygon = DecodePolygon(PQgetvalue(result.get(), row, 1));
     polygons.push_back(std::move(polygon));
   }
-  PQclear(result);
   return polygons;
+}
+
+void PostgresZoneStore::Configure() const {
+  prepared_.clear();
+  // Planning a radius query costs ten times as much as running it, so every
+  // statement is planned once.
+  PQclear(PQexec(connection_, "SET plan_cache_mode = force_generic_plan"));
+}
+
+PostgresZoneStore::Result PostgresZoneStore::Run(
+    const std::string& sql, const std::vector<std::string>& values,
+    bool read_only) const {
+  auto reconnect = [&] {
+    PQreset(connection_);
+    Configure();
+  };
+  if (PQstatus(connection_) != CONNECTION_OK)
+    reconnect();
+  std::vector<const char*> params;
+  params.reserve(values.size());
+  for (const std::string& value : values)
+    params.push_back(value.c_str());
+  auto send = [&] {
+    auto known = prepared_.find(sql);
+    if (known == prepared_.end()) {
+      const std::string name = "s" + std::to_string(prepared_.size());
+      Result made(
+          PQprepare(connection_, name.c_str(), sql.c_str(), 0, nullptr));
+      if (PQresultStatus(made.get()) != PGRES_COMMAND_OK)
+        return made;
+      known = prepared_.emplace(sql, name).first;
+    }
+    return Result(PQexecPrepared(connection_, known->second.c_str(),
+                                 static_cast<int>(params.size()), params.data(),
+                                 nullptr, nullptr, 0));
+  };
+  Result result = send();
+  if (PQstatus(connection_) != CONNECTION_OK) {
+    reconnect();
+    if (read_only)
+      result = send();
+  }
+  return result;
+}
+
+StatusOr<std::vector<Zone>> PostgresZoneStore::Select(
+    const std::string& condition,
+    const std::vector<std::string>& values) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  const Result result =
+      Run(std::string("SELECT ") + kZoneColumns + " FROM zones " + condition,
+          values, /*read_only=*/true);
+  if (PQresultStatus(result.get()) != PGRES_TUPLES_OK)
+    return PgStatus(connection_, "zone query failed");
+  std::vector<Zone> zones;
+  const int rows = PQntuples(result.get());
+  zones.reserve(static_cast<std::size_t>(rows));
+  for (int row = 0; row < rows; ++row)
+    zones.push_back(RowToZone(result.get(), row));
+  return zones;
+}
+
+Status PostgresZoneStore::Change(const std::string& sql,
+                                 const std::vector<std::string>& values,
+                                 const std::string& not_found) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  const Result result = Run(sql, values, /*read_only=*/false);
+  if (PQresultStatus(result.get()) != PGRES_COMMAND_OK)
+    return PgStatus(connection_, "write failed");
+  if (ParseInt(PQcmdTuples(result.get())) == 0)
+    return Status::NotFound(not_found);
+  return Status::Ok();
 }
 
 }  // namespace zonegraph

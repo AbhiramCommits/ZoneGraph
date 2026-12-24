@@ -5,10 +5,12 @@
 // incremental-vs-rebuild equivalence check over randomized mutations.
 
 #include "zonegraph/topology.h"
+#include "zonegraph/synthetic.h"
 
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <iostream>
 #include <map>
 #include <random>
 #include <string>
@@ -368,6 +370,110 @@ TEST(TopologyTest, NoFlyEdgeCasesAndMissingZones) {
   EXPECT_EQ(graph.UpdateZone(MakeZone("ghost", 0, 0)).code(),
             StatusCode::kNotFound);
   EXPECT_EQ(graph.RemoveNoFlyPolygon("NF-x").code(), StatusCode::kNotFound);
+}
+
+// Checks the search against a different way to get the same answer. A vehicle
+// can fly from one refill to the next when the shortest distance between them
+// plus the margin fits its range. So: shortest distances between all zones,
+// then shortest distances again over start, chargers and goal.
+TEST(TopologyTest, ChargeAwareRoutesMatchAnIndependentCalculation) {
+  constexpr double kNone = 1e18;
+  constexpr double kPenalty = 1e-6;
+  int found = 0;
+  int with_stops = 0;
+  for (std::uint64_t seed = 1; seed <= 60; ++seed) {
+    SyntheticOptions options;
+    options.zone_count = 40;
+    options.seed = seed;
+    options.polygon_count = 2;
+    options.max_range_m = 900.0;
+    options.reserve_margin_m = 50.0;
+    options.charge_fraction = 0.2;
+    const SyntheticNetwork network = GenerateSyntheticNetwork(options);
+    const TopologyGraph graph(network.zones, network.polygons,
+                              network.constraints);
+    const std::vector<Zone>& zones = network.zones;
+    const std::size_t n = zones.size();
+    const double range = 1200.0 + 20.0 * static_cast<double>(seed);
+
+    auto close = [n](std::vector<std::vector<double>>* d) {
+      for (std::size_t k = 0; k < n; ++k)
+        for (std::size_t i = 0; i < n; ++i)
+          for (std::size_t j = 0; j < n; ++j)
+            (*d)[i][j] = std::min((*d)[i][j], (*d)[i][k] + (*d)[k][j]);
+    };
+    std::vector<std::vector<double>> direct(n, std::vector<double>(n, kNone));
+    for (std::size_t i = 0; i < n; ++i) {
+      direct[i][i] = 0.0;
+      for (std::size_t j = 0; j < n; ++j) {
+        if (graph.HasEdge(zones[i].id, zones[j].id))
+          direct[i][j] = HaversineMeters(zones[i].location, zones[j].location);
+      }
+    }
+    close(&direct);
+    const double margin = network.constraints.reserve_margin_m;
+    auto leg = [&](std::size_t i, std::size_t j) {
+      return direct[i][j] + margin <= range ? direct[i][j] : kNone;
+    };
+    std::vector<std::vector<double>> refills(n, std::vector<double>(n, kNone));
+    for (std::size_t i = 0; i < n; ++i) {
+      for (std::size_t j = 0; j < n; ++j) {
+        if (zones[i].type == ZoneType::kCharge &&
+            zones[j].type == ZoneType::kCharge)
+          refills[i][j] = i == j ? 0.0 : leg(i, j) + kPenalty;
+      }
+    }
+    close(&refills);
+
+    for (std::size_t from = 0; from < n; ++from) {
+      for (std::size_t to = 0; to < n; ++to) {
+        if (from == to)
+          continue;
+        double expected = leg(from, to);
+        for (std::size_t a = 0; a < n; ++a) {
+          for (std::size_t b = 0; b < n; ++b) {
+            expected = std::min(
+                expected, leg(from, a) + kPenalty + refills[a][b] + leg(b, to));
+          }
+        }
+        const auto path =
+            graph.FeasiblePathWithCharging(zones[from].id, zones[to].id, range);
+        ASSERT_EQ(path.ok(), expected < kNone / 2)
+            << "seed " << seed << " " << zones[from].id << " " << zones[to].id;
+        if (!path.ok())
+          continue;
+        ++found;
+        with_stops += path->charge_stops > 0 ? 1 : 0;
+        ASSERT_NEAR(path->total_distance_m + kPenalty * path->charge_stops,
+                    expected, 1e-7)
+            << "seed " << seed << " " << zones[from].id << " " << zones[to].id;
+
+        // The route itself must be flyable and as long as it says.
+        double left = range;
+        double length = 0.0;
+        std::size_t refill = 0;
+        for (std::size_t i = 0; i + 1 < path->zone_ids.size(); ++i) {
+          ASSERT_TRUE(graph.HasEdge(path->zone_ids[i], path->zone_ids[i + 1]));
+          const double hop =
+              HaversineMeters(graph.GetZone(path->zone_ids[i])->location,
+                              graph.GetZone(path->zone_ids[i + 1])->location);
+          ASSERT_GE(left + 1e-6, hop + margin);
+          left -= hop;
+          length += hop;
+          if (refill < path->charge_zone_ids.size() &&
+              path->charge_zone_ids[refill] == path->zone_ids[i + 1]) {
+            left = range;
+            ++refill;
+          }
+        }
+        ASSERT_EQ(refill, path->charge_zone_ids.size());
+        ASSERT_NEAR(length, path->total_distance_m, 1e-6);
+      }
+    }
+  }
+  EXPECT_GT(found, 1000);
+  EXPECT_GT(with_stops, 1000);
+  std::cout << found << " routes, " << with_stops << " with refills\n";
 }
 
 }  // namespace

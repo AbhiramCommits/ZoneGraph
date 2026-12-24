@@ -21,6 +21,8 @@
 
 #include <cstddef>
 #include <map>
+#include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -74,6 +76,8 @@ struct TopologySummary {
   double reserve_margin_m = 0.0;
 };
 
+// All methods may be called from several threads: queries share a lock, changes
+// take it alone. The exceptions return references and are marked below.
 class TopologyGraph {
  public:
   TopologyGraph() = default;
@@ -115,9 +119,12 @@ class TopologyGraph {
   // Introspection
   // ---------------------------------------------------------------------------
   bool HasZone(const std::string& id) const;
+  StatusOr<Zone> GetZone(const std::string& id) const;
   bool HasEdge(const std::string& from_id, const std::string& to_id) const;
   std::size_t EdgeCount() const;
-  std::size_t ZoneCount() const { return zones_.size(); }
+  std::size_t ZoneCount() const;
+  // The next four are not locked: do not use them while another thread changes
+  // the graph.
   const std::unordered_map<std::string, Zone>& zones() const { return zones_; }
   const std::map<std::string, NoFlyPolygon>& polygons() const {
     return polygons_;
@@ -131,6 +138,22 @@ class TopologyGraph {
   bool Equals(const TopologyGraph& other) const;
 
  private:
+  // A lock that copying a graph leaves behind: each copy gets its own.
+  struct Mutex {
+    Mutex() = default;
+    Mutex(const Mutex&) {}
+    Mutex& operator=(const Mutex&) { return *this; }
+    mutable std::shared_mutex value;
+  };
+  using ReadLock = std::shared_lock<std::shared_mutex>;
+  using WriteLock = std::unique_lock<std::shared_mutex>;
+
+  // Methods ending in Locked expect the caller to hold the lock.
+  void BuildLocked();
+  Status RemoveNoFlyPolygonLocked(const std::string& id);
+  bool HasZoneLocked(const std::string& id) const;
+  std::size_t EdgeCountLocked() const;
+  std::size_t ComponentCountLocked() const;
   bool CanConnect(const Zone& source, const Zone& destination) const;
   void ReconnectZone(const std::string& id);
   void UpsertEdge(const std::string& from_id, const std::string& to_id,
@@ -140,6 +163,7 @@ class TopologyGraph {
   std::string ExplainNoRoute(const std::string& from_id,
                              const std::string& to_id) const;
 
+  Mutex mutex_;
   std::unordered_map<std::string, Zone> zones_;
   std::map<std::string, NoFlyPolygon> polygons_;
   std::unordered_map<std::string, std::vector<Neighbor>> adjacency_;

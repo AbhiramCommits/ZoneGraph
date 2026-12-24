@@ -1,0 +1,32 @@
+# docker compose up -d --wait           PostGIS and the server
+# docker compose up -d --wait db        only PostGIS, for the tests
+services:
+  db:
+    # The official postgis/postgis image has no ARM build. This one is built from the same Dockerfiles.
+    image: imresamu/postgis:16-3.5
+    environment:
+      POSTGRES_USER: zonegraph
+      POSTGRES_PASSWORD: zonegraph
+      POSTGRES_DB: zonegraph
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "zonegraph"]
+      interval: 1s
+      retries: 60
+
+  server:
+    build: .
+    command: ["--db", "/data/missions.db", "--seed-zones", "1000", "--vehicles", "200"]
+    environment:
+      ZONEGRAPH_POSTGRES: postgres://zonegraph:zonegraph@db/zonegraph
+    ports: ["127.0.0.1:50051:50051"]
+    volumes: ["data:/data"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/50051"]
+      interval: 1s
+      retries: 60
+
+volumes:
+  data:

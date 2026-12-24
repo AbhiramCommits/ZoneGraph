@@ -1,0 +1,9 @@
+[
+  {"zones": 1000, "links": 45482, "graph_build_ms": 14.9686, "graph_mb": 2.98047, "allocate_us": {"p50": 46.959, "p99": 230.959}},
+  {"zones": 2000, "links": 94122, "graph_build_ms": 21.7773, "graph_mb": 1.52734, "allocate_us": {"p50": 51.334, "p99": 257.917}},
+  {"zones": 5000, "links": 241854, "graph_build_ms": 62.8319, "graph_mb": 7.64844, "allocate_us": {"p50": 60.792, "p99": 315.541}},
+  {"zones": 10000, "links": 488920, "graph_build_ms": 125.568, "graph_mb": 13.5508, "allocate_us": {"p50": 57.5, "p99": 290.625}},
+  {"zones": 20000, "links": 985310, "graph_build_ms": 267.296, "graph_mb": 28.4062, "allocate_us": {"p50": 64.333, "p99": 281.75}},
+  {"zones": 50000, "links": 2478248, "graph_build_ms": 666.226, "graph_mb": 101.754, "allocate_us": {"p50": 78.125, "p99": 314.834}},
+  {"zones": 100000, "links": 4976044, "graph_build_ms": 1324.57, "graph_mb": 191.09, "allocate_us": {"p50": 98.417, "p99": 329.083}}
+]

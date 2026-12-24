@@ -1,0 +1,68 @@
+{
+ "environment": {
+  "docker": "29.8.2",
+  "cpus": 8,
+  "architecture": "aarch64",
+  "ghz": "zonegraph-ghz:0.121.0",
+  "postgis": "imresamu/postgis:16-3.5",
+  "zones": 1000
+ },
+ "rounds": 3,
+ "vehicles": 2000,
+ "missions": 1500,
+ "concurrency": 8,
+ "results": [
+  {
+   "store": "memory",
+   "version": "before",
+   "rps": 46.084,
+   "p50_ms": 169.922,
+   "p99_ms": 287.297,
+   "calls": 1500,
+   "start_s": 0.5,
+   "rps_range": [
+    45.9,
+    46.1
+   ]
+  },
+  {
+   "store": "sqlite",
+   "version": "before",
+   "rps": 38.037,
+   "p50_ms": 207.167,
+   "p99_ms": 319.327,
+   "calls": 1500,
+   "start_s": 5.4,
+   "rps_range": [
+    37.2,
+    38.4
+   ]
+  },
+  {
+   "store": "memory",
+   "version": "after",
+   "rps": 9935.406,
+   "p50_ms": 0.537,
+   "p99_ms": 2.978,
+   "calls": 1500,
+   "start_s": 0.3,
+   "rps_range": [
+    9759.3,
+    9989.0
+   ]
+  },
+  {
+   "store": "sqlite",
+   "version": "after",
+   "rps": 4838.052,
+   "p50_ms": 1.373,
+   "p99_ms": 5.495,
+   "calls": 1500,
+   "start_s": 0.3,
+   "rps_range": [
+    4658.0,
+    4880.4
+   ]
+  }
+ ]
+}

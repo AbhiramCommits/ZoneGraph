@@ -1,545 +1,166 @@
 # ZoneGraph
 
-ZoneGraph is a C++17 geospatial topology and mission-allocation backend for an
-autonomous delivery network. It models a drone delivery area as a set of typed
-**zones** (DELIVERY, CHARGE, PICKUP) with validated latitude/longitude
-coordinates, derives a routable **topology graph** in which an edge exists only
-when a hop is within range, clear of every no-fly polygon and lands on a zone
-that still has capacity, and serves a **mission allocation** API that atomically
-reserves one vehicle plus one charge slot per request. Missions are idempotent
-on a client-supplied key and are driven through an explicit state machine by a
-timeout reaper, so a crashed client can never strand a vehicle forever.
+A C++17 service that plans delivery-drone missions. It keeps delivery, pickup and charging zones, builds a graph of
+the hops a drone may fly around no-fly zones, and reserves a drone and a charging slot for each order. It speaks gRPC
+and stores zones in memory, SQLite or PostgreSQL with PostGIS.
 
-Everything in this document was measured on the machine described in
-`docs/results.txt`; no figure is estimated.
+Builds with GCC or Clang on Ubuntu 24.04 and macOS. The numbers below come from Docker (8 CPUs) on an Apple M3 laptop.
 
----
-
-## Contents
-
-- [Quick start](#quick-start)
-- [Architecture](#architecture)
-- [Repository layout](#repository-layout)
-- [API reference](#api-reference)
-- [How to run](#how-to-run)
-- [Design decisions and trade-offs](#design-decisions-and-trade-offs)
-- [Results](#results)
-- [Known limitations and next steps](#known-limitations-and-next-steps)
-
----
-
-## Quick start
-
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build build -j
-ctest --test-dir build --output-on-failure
-```
-
-That configures, compiles and runs the whole suite — including the 16-thread
-soak test and the 50 000-zone benchmark — with no external services and no
-network access beyond the one-time GoogleTest download.
-
-```bash
-make build test soak bench     # same thing, split by concern
-make run                       # start the gRPC server on :50051
-make results                   # full pipeline -> docs/results.txt
-```
-
----
-
-## Architecture
-
-```
-                      gRPC (proto/zonegraph.proto)
-      +-----------------------+------------------------+
-      |                       |                        |
- ZoneService           TopologyService           MissionService
- (validation)          (routing)                 (allocation)
-      |                       |                        |
-      v                       v                        v
-  ZoneService  -------->  TopologyGraph  <------->   Allocator
-      |                   (zones, no-fly,            (vehicles,
-      |                    EdgeConstraints)           charge slots,
-      |                                                state machine,
-      |                                                reaper)
-      v                       ^                        v
-  ZoneStore  <------ zone + polygon mutations     MissionStore
-  +---------------+                               +----------------+
-  | MemoryZoneStore|                              | MemoryMission  |
-  | SqliteZoneStore|  (default)                   | SqliteMission  |
-  | PostgresZone   |  (optional, libpq/PostGIS)   +----------------+
-  +---------------+
-```
-
-* **`zonegraph_core`** — geometry, zone/status types, the in-memory stores, the
-  zone service, the topology graph and the allocator. No gRPC, no SQLite.
-* **`zonegraph_sqlite`** — `SqliteZoneStore` + `SqliteMissionStore`.
-* **`zonegraph_proto`** — generated protobuf/gRPC bindings.
-* **`zonegraph_grpc`** / **`zonegraph_server`** — the transport layer and binary.
-
-### Mission state machine
-
-```
-                        reserve vehicle + slot
-   kRequested  ------------------------------> kReserved
-        |                                        |      |
-        | cancel / fail                          |      | reservation TTL expires
-        v                                        |      | (reaper)
-   kCancelled  <---- cancel                      |      v
-                                                 |   kFailed   (terminal)
-        kReserved --- start ---> kExecuting -----+
-                                     |      |
-                                     |      | execution TTL expires (reaper)
-                                     |      v
-                                     |   kFailed   (terminal)
-                                     |
-                                     +------> kComplete  (terminal)
-```
-
-Legal transitions are exactly those drawn above.
-`kExecuting -> kCancelled` is deliberately **not** legal: an aircraft already in
-the air is ended by completing the mission or by the execution-TTL reaper.
-`kComplete`, `kFailed` and `kCancelled` are terminal. Anything else returns
-`FAILED_PRECONDITION` and names both states in the message.
-
-### Concurrency model
-
-`Allocator` owns **one** `std::mutex`. The whole of `AllocateMission` —
-idempotency lookup, path computation, availability check, reservation and the
-persistence write — runs inside that single critical section. Crucially the
-availability check performs **no mutation**, so a conflict cannot leave a
-half-taken resource behind: if a vehicle *or* the required charge slot is
-unavailable, both are left untouched and the call returns `ABORTED` naming the
-exhausted resource. The reservation is applied to memory and written through
-`MissionStore` in a single transaction; if the write fails the in-memory
-reservation is rolled back. `MissionTest.ChargeSlotConflictDoesNotConsumeVehicle`
-asserts this directly, and the soak test re-asserts the invariant
-`vehicles_available + active_missions == vehicles_total` from 16 threads.
-
-`ZoneStore` / `MissionStore` guard their own state. `TopologyGraph` is **not**
-internally synchronised — see [limitations](#known-limitations-and-next-steps).
-
----
-
-## Repository layout
-
-```
-CMakeLists.txt            build definition (FetchContent for GoogleTest)
-include/zonegraph/        public headers (geo, zone, status, stores,
-                          zone_service, topology, mission, mission_store,
-                          synthetic, postgres_zone_store, grpc_service)
-src/                      implementations + server_main.cc
-proto/zonegraph.proto     the entire network contract
-tests/                    GoogleTest suites (unit / soak / bench)
-tools/                    gen_zones, zonegraph_cli, format.sh, lint.sh,
-                          run_results.sh
-docs/                     design.md, testing.md, benchmarks.md, results.txt
-Dockerfile                multi-stage build (see "Docker" below)
-.github/workflows/ci.yml  build+test matrix, sanitizers, format+clang-tidy
-Makefile                  build/test/soak/bench/fmt/lint/run/results
-```
-
----
-
-## API reference
-
-All RPCs live in `proto/zonegraph.proto`. Domain error codes map to gRPC codes
-as: `kInvalidArgument -> INVALID_ARGUMENT`, `kNotFound -> NOT_FOUND`,
-`kAlreadyExists -> ALREADY_EXISTS`, `kConflict -> ABORTED`,
-`kFailedPrecondition -> FAILED_PRECONDITION`, `kInternal -> INTERNAL`.
-
-### `ZoneService`
-
-| RPC | Request → Response | Errors |
-|---|---|---|
-| `CreateZone` | `{Zone}` → `{Zone}` | `INVALID_ARGUMENT` (id syntax, lat/lon out of range or NaN, negative counters, CHARGE zone with 0 slots, non-CHARGE zone with slots) · `ALREADY_EXISTS` (id taken, even by a soft-deleted row) · `INTERNAL` |
-| `GetZone` | `{id}` → `{Zone}` | `INVALID_ARGUMENT` (empty id) · `NOT_FOUND` |
-| `UpdateZone` | `{Zone}` → `{Zone}` | `INVALID_ARGUMENT` (as CreateZone) · `NOT_FOUND` · `INTERNAL` |
-| `DeleteZone` | `{id}` → `{}` | `INVALID_ARGUMENT` (empty id) · `NOT_FOUND` · `INTERNAL`. **Soft delete**: sets `active = false` |
-| `ListZones` | `{type?, include_inactive, center?, radius_m?}` → `{Zone[]}` | `INVALID_ARGUMENT` (bad center, `radius_m <= 0`, unknown type) |
-| `UpsertNoFlyZone` | `{NoFlyZone}` → `{}` | `INVALID_ARGUMENT` (empty id, <3 vertices, out-of-range vertex) |
-| `ListNoFlyZones` | `{}` → `{NoFlyZone[]}` | `INTERNAL` |
-
-When `center` is present `ListZones` becomes a radius query: a bounding-box
-prefilter on a lat/lon index followed by exact haversine filtering.
-
-### `TopologyService`
-
-| RPC | Request → Response | Errors |
-|---|---|---|
-| `GetPath` | `{from_zone_id, to_zone_id, vehicle_range_m?}` → `{Path}` | `INVALID_ARGUMENT` (non-positive `vehicle_range_m`) · `NOT_FOUND` (unknown zone, or the reason string for an unreachable pair) |
-| `GetTopologySummary` | `{}` → counts/constraints | `FAILED_PRECONDITION` (topology not attached — never happens in `zonegraph_server`) |
-
-`Path { zone_ids[], total_distance_m, charge_stops, charge_zone_ids[] }`.
-`vehicle_range_m` absent means plain shortest path; present means charge-aware
-routing and `charge_zone_ids` lists the zones where the vehicle actually
-refilled.
-
-### `MissionService`
-
-| RPC | Request → Response | Errors |
-|---|---|---|
-| `RequestMission` | `{idempotency_key, from_zone_id, to_zone_id, vehicle_range_m, charge_zone_id?}` → `{Mission}` | `INVALID_ARGUMENT` (empty key/endpoints, non-positive range, key reused with a different payload, pinned charge zone not on the path or not a CHARGE zone) · `NOT_FOUND` (no feasible path) · `ABORTED` (no vehicle, or no charge slot at the required zone) · `INTERNAL` (persistence) |
-| `StartExecution` | `{mission_id}` → `{Mission}` | `NOT_FOUND` · `FAILED_PRECONDITION` (illegal transition) |
-| `CompleteMission` | `{mission_id}` → `{Mission}` | `NOT_FOUND` · `FAILED_PRECONDITION` |
-| `CancelMission` | `{mission_id}` → `{Mission}` | `NOT_FOUND` · `FAILED_PRECONDITION` |
-| `GetMission` | `{mission_id}` → `{Mission}` | `NOT_FOUND` |
-| `GetStats` | `{}` → counters + gauges | — |
-
-`RequestMission` is idempotent on `idempotency_key`. Replaying the identical
-payload returns the original mission (same id, same reservations) and never
-double-allocates; reusing the key with a different payload is
-`INVALID_ARGUMENT`.
-
----
-
-## How to run
-
-### Configure, build, test
-
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build build -j
-ctest --test-dir build --output-on-failure          # unit + integration + soak + bench
-ctest --test-dir build -LE "soak|bench"             # unit + integration only
-ctest --test-dir build -L soak                      # concurrency soak only
-ctest --test-dir build -L bench                     # benchmark only (writes docs/benchmarks.md)
-```
-
-### Useful CMake options
-
-| Option | Default | Effect |
-|---|---|---|
-| `ZONEGRAPH_BUILD_TESTS` | `ON` | build the GoogleTest suite |
-| `ZONEGRAPH_WARNINGS_AS_ERRORS` | `ON` | `-Wall -Wextra -Wpedantic -Wshadow ... -Werror` |
-| `ZONEGRAPH_ENABLE_ASAN` | `OFF` | `-fsanitize=address,undefined` |
-| `ZONEGRAPH_ENABLE_TSAN` | `OFF` | `-fsanitize=thread` |
-| `ZONEGRAPH_ENABLE_GRPC` | `ON` | build the API layer when gRPC/Protobuf are found |
-| `ZONEGRAPH_ENABLE_POSTGRES` | `ON` | compile the PostGIS store when libpq is present |
-
-### Server
-
-```bash
-./build/zonegraph_server --port 50051 --vehicles 50 --db :memory: \
-    --reservation_ttl_ms 30000 --execution_ttl_ms 300000 --max-range-m 3000
-```
-
-| Flag | Default | Meaning |
-|---|---|---|
-| `--port` | `50051` | gRPC listen port |
-| `--db` | `:memory:` | SQLite path, or `:memory:` for an ephemeral store |
-| `--vehicles` | `50` | size of the vehicle pool |
-| `--reservation_ttl_ms` | `30000` | RESERVED → FAILED timeout |
-| `--execution_ttl_ms` | `300000` | EXECUTING → FAILED timeout |
-| `--max-range-m` | `3000` | topology hop limit |
-| `--reserve-margin-m` | `0` | extra range the vehicle must keep in hand |
-| `--seed-zones` / `--seed-polygons` / `--seed` | `0 / 0 / 1` | preload a deterministic synthetic network |
-| `--reaper-interval-ms` | `500` | background reaper period |
-
-`SIGINT`/`SIGTERM` trigger a graceful shutdown.
-
-### Worked example: create zones, then request a mission
-
-Real output from `tools/zonegraph_cli` against a server started with the
-defaults (this exact block is also in `docs/results.txt`):
-
-```
-$ ./build/zonegraph_server --port 50999 --vehicles 3
-$ ./build/zonegraph_cli --server localhost:50999 --command demo
-== Creating zones ==
-  P0 created at (37.000000, -122.000000)
-  C1 created at (37.017986, -122.000000)
-  C2 created at (37.035973, -122.000000)
-  C3 created at (37.053959, -122.000000)
-  D0 created at (37.071946, -122.000000)
-
-== Listing zones ==
-  C1   type=2 capacity=3 charge_slots=2
-  C2   type=2 capacity=3 charge_slots=2
-  C3   type=2 capacity=3 charge_slots=2
-  D0   type=1 capacity=3 charge_slots=0
-  P0   type=3 capacity=3 charge_slots=0
-
-== Topology summary ==
-  zones=5 edges=8 components=1 no_fly_polygons=0 avg_degree=1.60
-
-== Feasible path P0 -> D0 (vehicle_range=4500 m) ==
-  P0 -> C1 -> C2 -> C3 -> D0
-  total_distance_m=8000.0 charge_stops=1
-
-== Requesting a mission ==
-  mission-1 state=RESERVED vehicle=vehicle-1 charge_zone=C2 path=P0->C1->C2->C3->D0
-
-== Idempotent replay of the same request ==
-  replayed -> mission-1 (same mission: yes)
-
-== Starting execution ==
-  mission-1 state=EXECUTING
-
-== Completing mission ==
-  mission-1 state=COMPLETE
-
-== Allocator stats ==
-  requested=2 allocated=1 completed=1 conflict=0 invalid=0 idempotent_hits=1
-  vehicles=3/3 charge_slots=6/6
-```
-
-The 8000 m chain cannot be flown on a 4500 m battery without a refill, and the
-only single refill that works is at **C2** — the allocator reserves that slot,
-not merely the first CHARGE zone on the path.
-
-### Docker
-
-```bash
-docker build -t zonegraph .
-docker run --rm -p 50051:50051 zonegraph
-```
-
-**Docker was not available in the environment this project was built in.** The
-Docker CLI is installed but no daemon is running
-(`Cannot connect to the Docker daemon`), so `Dockerfile` was never built and no
-container result is claimed anywhere in this README. The file is a standard
-multi-stage build: an Ubuntu 24.04 builder stage compiles with CMake/Ninja using
-the distribution's gRPC and protobuf packages, the runtime shared objects are
-collected with `ldd`, and a slim Ubuntu 24.04 runtime stage carries only
-`zonegraph_server` plus those libraries.
-
----
-
-## Design decisions and trade-offs
-
-### SQLite by default, PostgreSQL/PostGIS optional
-
-The brief requires that the build run and be tested without a live database.
-SQLite (embedded, zero configuration, ACID, in-process) satisfies that and still
-exercises real persistence: schema migration on open, unique zone ids,
-`IMMEDIATE` transactions around every mutation, an index-backed bounding-box
-prefilter for radius queries and a `:memory:` mode for tests. `libpq` is probed
-at configure time and the PostgreSQL/PostGIS implementation compiles only when
-it is present, so a developer without a database server still gets a fully
-working build. `docs/design.md` carries the full comparison.
-
-### State-space charge routing instead of a layered graph
-
-`FeasiblePathWithCharging` searches the state space `(zone, remaining_range)`
-with Pareto dominance on `(cost, remaining)`. The alternative — a layered graph
-with one layer per battery state — requires choosing a discretisation step, and
-the "right" step is data-dependent (it decides which routes exist at all). The
-state-space formulation has no such parameter: remaining range is exact, and
-dominance keeps the label set small. The cost is that the search is a
-multi-label Dijkstra rather than a plain one, which is why charge-aware queries
-are visibly slower than `ShortestPath` in the results below. A tiny per-stop
-penalty (`1e-6` m) breaks distance ties in favour of fewer charge stops without
-affecting any physical comparison.
-
-### Idempotency key semantics
-
-The key is opaque and client-supplied; the server never invents one. The payload
-that must stay identical is `(from_zone_id, to_zone_id, vehicle_range_m,
-charge_zone_id)`, hashed with FNV-1a. Same key + same payload returns the
-original mission unchanged and counts an `idempotent_hits`. Same key + different
-payload is rejected with `INVALID_ARGUMENT` rather than silently honoured,
-because that pattern almost always means a client bug and quietly returning the
-old mission would hide it. The mission row and the idempotency row are written
-in the same transaction, so a key can never point at a mission that does not
-exist.
-
-### Why the reaper's clock is injectable
-
-* TTL behaviour becomes deterministic: the tests advance a fake clock instead of
-  sleeping, so `ReaperReleasesStrandedReservation` runs in microseconds and can
-  assert "not reaped at TTL-1 ms, reaped at TTL+1 ms".
-* Production code calls `ReaperTick()` (which reads the injected system clock)
-  from a background thread while tests call `ReaperTick(fake_now)` explicitly.
-* One `now` per tick means a single scan cannot straddle a clock change.
-
-### Soft delete
-
-`DeleteZone` flips `active` rather than removing the row. Missions and the
-topology keep history; an audit of a past flight plan must not lose the zone it
-referenced. Listings hide inactive zones unless `include_inactive` is set, and a
-soft-deleted id still collides on `CreateZone` so an id can never be recycled
-underneath historical data.
-
-### Directed edges
-
-Rules 3 and 4 of the edge predicate are asymmetric (destination capacity is a
-one-way constraint), so the graph is directed. `ComponentCount()` deliberately
-ignores direction so that "is this network one piece?" has the intuitive answer.
-
-### Planar geometry for polygons
-
-Distances use haversine on a sphere; point-in-polygon and segment intersection
-work in the (lon, lat) plane. Over the city-scale extents no-fly polygons
-actually occupy, the planar error is far below the coordinate precision of the
-data. A segment that only grazes a polygon corner without entering the interior
-is treated as clear; one that clips the corner is a violation. Both cases are
-pinned by tests.
-
----
+![Deliveries in central Berlin](docs/berlin.svg)
 
 ## Results
 
-Every number below is copied from `docs/results.txt` (the transcript of
-`tools/run_results.sh`) and `docs/benchmarks.md`. The transcript header records
-the git revision and a `git status` line showing that the run was made from the
-working tree that became this commit.
+### Deliveries in Berlin
 
-### Test suite
+The map above is a real part of Berlin from OpenStreetMap: 906 residential, commercial and retail areas as delivery zones,
+161 supermarkets as pickup zones, 270 car charging stations with 545 places as chargers, and the outlines of
+196 schools, kindergartens and hospitals as no-fly zones. 100 drones with a range of 4 km fly hops of up to 1 km and
+keep 200 m in reserve. `tools/city.sh` sends 2,000 random orders to the server with PostGIS.
 
-| Configuration | ctest entries | Passed | Failed |
-|---|---:|---:|---:|
-| `RelWithDebInfo`, unit + integration (`-LE "soak\|bench"`) | 98 | 98 | 0 |
-| `RelWithDebInfo`, soak (`-L soak`) | 1 | 1 | 0 |
-| `RelWithDebInfo`, benchmark (`-L bench`) | 1 | 1 | 0 |
-| ASan + UBSan (`-LE bench`) | 99 | 99 | 0 |
-| ThreadSanitizer (`-LE bench`) | 99 | 99 | 0 |
+| | |
+|---|---:|
+| Possible hops, without and with the no-fly zones | 163,266 and 110,218 |
+| Orders completed | 1,914 |
+| Orders with no legal route | 86 |
+| Completed orders that needed a refill on the way | 525 (27%) |
+| Route compared with a straight line, median / p99 | +0.3% / +11% |
+| Time to plan and reserve, median / p99 | 0.3 / 26 ms |
 
-Pass rate: **100%** in every configuration, with **zero** compiler warnings
-(the build uses `-Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor
--Wold-style-cast -Wcast-align -Wunused -Woverloaded-virtual -Wnull-dereference
--Wdouble-promotion -Wformat=2 -Werror`) and **zero** sanitizer reports.
+The slowest answers are the orders without a route, because the search has to try everything first. All 100 drones and
+545 charging places were free again at the end. ([file](results/city/berlin.json))
 
-### Topology scaling and path-query latency
+### Load test
 
-Synthetic network: square box of side `0.5 * sqrt(zone_count)` km,
-`max_range_m = 700`, `reserve_margin_m = 50`, 10 no-fly polygons, 10% CHARGE /
-10% PICKUP / 80% DELIVERY, 2% inactive. 1000 uniformly random zone pairs per
-scale per algorithm; charge-aware vehicle range 5000 m.
+Requests per second on 1,000 zones, with 1 to 128 clients that send without a pause. The server has 3 CPUs, ghz 3 and
+PostgreSQL 2. Each number is the middle one of three 3-second runs. ([all numbers](results/load/methods.json),
+`tools/load_test.py`)
 
-| Zones | Edges | Components | Build (ms) | Peak RSS Δ (MB) | ShortestPath p50 / p95 / p99 (ms) | found | Charge-aware p50 / p95 / p99 (ms) | found |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 100 | 276 | 25 | 0.39 | 0.1 | 0.007 / 0.019 / 0.034 | 231/1000 | 0.019 / 0.073 / 0.139 | 216/1000 |
-| 1000 | 5412 | 50 | 5.44 | 0.5 | 0.304 / 0.761 / 1.253 | 709/1000 | 1.487 / 4.200 / 7.062 | 696/1000 |
-| 10000 | 57984 | 281 | 92.32 | 5.0 | 5.297 / 15.466 / 25.584 | 926/1000 | 33.446 / 83.411 / 121.532 | 924/1000 |
-| 50000 | 294014 | 1287 | 531.41 | 23.1 | 32.496 / 87.497 / 129.628 | 940/1000 | 239.240 / 611.063 / 769.587 | 920/1000 |
+| Call | Zones in | 1 client | 8 | 32 | 128 | Median / p99 at 8, ms | At 128, ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Plan and reserve a mission | memory | 3,375 | 10,147 | 9,810 | 9,297 | 0.6 / 3.2 | 12 / 50 |
+| Plan and reserve a mission | SQLite | 2,489 | 4,583 | 3,977 | 3,953 | 1.5 / 5.6 | 32 / 82 |
+| Plan and reserve a mission | PostgreSQL | 2,523 | 4,296 | 3,804 | 3,712 | 1.6 / 5.8 | 34 / 83 |
+| Read one zone | memory | 9,886 | 27,205 | 37,227 | 37,358 | 0.2 / 0.7 | 1.9 / 7.7 |
+| Read one zone | SQLite | 9,568 | 28,799 | 33,364 | 35,019 | 0.2 / 0.7 | 2.1 / 13 |
+| Read one zone | PostgreSQL | 6,896 | 14,954 | 12,973 | 12,934 | 0.4 / 1.6 | 9.6 / 29 |
+| Zones within 1 km | memory | 6,416 | 21,287 | 21,401 | 22,223 | 0.3 / 0.9 | 4.7 / 20 |
+| Zones within 1 km | SQLite | 6,248 | 18,145 | 18,488 | 18,087 | 0.3 / 1.1 | 6.1 / 26 |
+| Zones within 1 km | PostgreSQL | 4,458 | 9,781 | 9,061 | 8,888 | 0.8 / 1.7 | 14 / 33 |
+| Plan a route | graph only | 3,537 | 10,630 | 10,366 | 10,134 | 0.6 / 2.6 | 12 / 27 |
+| Read a mission | memory | 9,266 | 27,719 | 36,584 | 38,732 | 0.2 / 0.7 | 1.9 / 7.7 |
+| Counters | memory | 9,338 | 30,059 | 38,950 | 42,118 | 0.2 / 0.6 | 1.8 / 7.3 |
+| Graph summary | graph only | 436 | 1,158 | 976 | 1,076 | 6.0 / 15 | 116 / 226 |
 
-Mean latencies (ms):
+Throughput stops growing at 8 to 32 clients, when the CPUs are busy, and more clients only wait longer. PostgreSQL is
+behind because every call is a trip to the database, over one shared connection. The "graph summary" counts the whole graph on every call.
 
-| Zones | ShortestPath mean | Charge-aware mean |
-|---:|---:|---:|
-| 100 | 0.009 | 0.029 |
-| 1000 | 0.333 | 1.757 |
-| 10000 | 6.211 | 37.133 |
-| 50000 | 37.837 | 268.036 |
+### Before and after
 
-Reading these honestly: building 50 000 zones with 294 014 edges takes 531 ms and
-about 23 MB of peak-RSS headroom. A plain shortest-path query settles in tens of
-milliseconds even at 50 000 zones, but the Pareto label-setting charge-aware
-search is roughly an order of magnitude more expensive at that scale
-(239 ms p50). At 50 000 zones the synthetic graph is also genuinely fragmented
-(1287 components) and 60 of the 1000 sampled pairs have no route at all, which
-is why the `found` column is not 1000. Latency on this laptop varies noticeably
-between runs (earlier runs of the same benchmark measured a 124 ms build and a
-11 ms ShortestPath p50 at 50 000 zones); the table above is the run recorded in
-`docs/benchmarks.md`.
+The first load test crashed the server: 8 clients creating zones at once ended the process in 5 of 5 tries, because the
+graph had no lock. The fixed server passed 5 of 5. It also showed that a mission took 170 ms at 8 clients, nearly all of
+it spent searching for a route while every other mission waited.
 
-### Concurrency soak
+| Missions per second, 8 clients | Before | After |
+|---|---:|---:|
+| In memory | 46 | 9,935 |
+| SQLite | 38 | 4,838 |
 
-16 threads × 400 operations = 6400 requests against a pool of 50 vehicles and
-30 charge slots on a hub-and-ring topology where every delivery→delivery trip
-must take a slot at the hub. One operation in eight releases a random in-flight
-mission, so reserve and release run concurrently. Deliberate idempotency-key
-collisions: 32 shared keys, each reused by every thread.
+| Route with refills, median / p99 ms | Before | After |
+|---|---:|---:|
+| 1,000 zones | 0.510 / 1.350 | 0.065 / 0.774 |
+| 10,000 zones | 8.792 / 18.713 | 0.990 / 9.512 |
+| 50,000 zones | 56.819 / 124.320 | 5.381 / 59.414 |
 
-| Configuration | Threads | Requests | OK | Conflict | Invalid | Other errors | Max concurrent active | Wall time (ms) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `RelWithDebInfo` | 16 | 6400 | 1561 | 4039 | 0 | 0 | 50 | 83 |
-| ASan + UBSan | 16 | 6400 | 1333 | 4267 | 0 | 0 | 50 | 371 |
-| ThreadSanitizer | 16 | 6400 | 1597 | 4003 | 0 | 0 | 50 | 1153 |
+What changed: the search aims at the destination (A*) and drops hopeless branches earlier, it runs outside the lock, and
+a mission writes only its own drone and charger to the database, not the whole fleet.
+([missions](results/load/missions_before_after.json), [routes](results/routing))
 
-Resource reconciliation and idempotency, same runs:
+### Which zone store
 
-| Configuration | Missions created | Completed during drain | Allocated | Idempotent hits | Vehicles free | Charge slots free |
-|---|---:|---:|---:|---:|---:|---:|
-| `RelWithDebInfo` | 160 | 50 | 160 | 1401 | 50/50 | 30/30 |
-| ASan + UBSan | 166 | 49 | 166 | 1167 | 50/50 | 30/30 |
-| ThreadSanitizer | 173 | 50 | 173 | 1424 | 50/50 | 30/30 |
+Median time in microseconds, called from C++ without gRPC. Zones have the same density at every size, so "within 1 km"
+always finds about 12. ([files](results/stores), `tools/bench_stores.sh`)
 
-In all three runs: `active_missions` never exceeded the 50-vehicle pool,
-`vehicles_available + active_missions == vehicles_total` held at every sample,
-no vehicle id was ever held by two missions at once, no more than 30 charge
-slots were held, every rejection was `ABORTED` (zero `INTERNAL`, zero
-`NOT_FOUND`), every shared idempotency key resolved to exactly one mission id
-across all 16 threads, and after draining, both pools returned to their exact
-starting counts (50 and 30).
+| Zones | Within 1 km: memory | SQLite | PostgreSQL | Within 5 km: memory | SQLite | PostgreSQL | Plan and reserve a mission |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 5.5 | 17 | 71 | 15 | 143 | 502 | 47 |
+| 2,000 | 12 | 20 | 72 | 26 | 180 | 596 | 51 |
+| 5,000 | 32 | 25 | 73 | 52 | 224 | 675 | 61 |
+| 10,000 | 65 | 31 | 75 | 92 | 258 | 698 | 58 |
+| 20,000 | 136 | 39 | 80 | 175 | 299 | 589 | 64 |
+| 50,000 | 350 | 59 | 81 | 409 | 418 | 610 | 78 |
+| 100,000 | 735 | 82 | 82 | 797 | 560 | 645 | 98 |
 
-### Sanitizers
+- **Memory** checks every zone, so its time grows with the number of zones. It is the fastest up to a few thousand.
+- **SQLite** with its R-tree index is the best choice from about 5,000 zones, or 50,000 for the wider search.
+- **PostgreSQL** hardly slows down as zones are added, but each question costs at least 40 µs for the trip to the server.
+  It beats memory from about 12,000 zones (1 km) or 80,000 (5 km), and never beats SQLite here. Its advantage is that
+  other programs can use the data.
+- **Missions** take the same time with any zone store, because routes come from the graph in memory. At 100,000 zones the
+  graph has 5 million links, takes 1.3 s to build and 190 MB of memory.
 
-* **AddressSanitizer + UndefinedBehaviorSanitizer** — 99/99 tests passed, no
-  leak, no out-of-bounds and no UB diagnostic was emitted.
-* **ThreadSanitizer** — 99/99 tests passed, and the soak test produced no data
-  race report. The transcript contains the soak counters and exit code 0 for the
-  TSan soak run; there is no TSan warning block anywhere in the file.
+## What is tested
 
-### Docker
+- **Every store gives the same answers.** The same 25 tests run on memory, SQLite and a real PostgreSQL.
+- **Every gRPC method** is called through a real server and client on all three stores.
+- **Routes are the shortest possible.** 54,374 routes in 60 random networks match a second, independent calculation.
+- **Threads.** Missions and graph changes run in parallel under ThreadSanitizer.
+- **Failures.** Lost database connections, failed writes, and restarts in the middle of a mission.
 
-Not measured. The Docker CLI is installed on this machine but the daemon is not
-running (`Cannot connect to the Docker daemon at
-unix:///Users/abhiramkasireddi/.docker/run/docker.sock`), so `docker build .`
-was never attempted and no image size, start-up time or container result is
-claimed. `Dockerfile` is provided but unverified.
+CI runs all of this, the address and undefined-behaviour sanitizers, and the Docker stack.
 
----
+**Not tested:** real drones, several servers sharing one database, and running for days. The sanitizers cover everything
+below the gRPC layer; the packaged gRPC library does not work with them.
 
-## Known limitations and next steps
+## Run it
 
-**Concurrency**
+```bash
+docker compose up -d --build --wait     # PostGIS, and the server on port 50051 with 1,000 made-up zones
+```
 
-* `TopologyGraph` is not internally synchronised. In `zonegraph_server` it is
-  mutated only from gRPC handler threads, so a `CreateZone` racing a `GetPath`
-  is undefined. A reader/writer lock around the graph (or an immutable
-  copy-on-write snapshot swapped under a mutex) is the right fix.
-* `AllocateMission` serialises on one mutex. That is what makes reservations
-  atomic and it is fine at the measured rates, but it is a single-core ceiling;
-  sharding by charge zone or per-resource queues would scale further.
+Without Docker (needs CMake, gRPC, SQLite and, for PostgreSQL, libpq):
 
-**Time and recovery**
+```bash
+cmake -S . -B build && cmake --build build -j
+./build/zonegraph_server --db zones.db --vehicles 50        # --help lists every option
+./build/zonegraph_cli --server localhost:50051 --command demo
+```
 
-* `Allocator` uses `steady_clock`, and persisted deadlines are milliseconds
-  relative to a per-process epoch. Reloading a SQLite file in a new process
-  therefore reinterprets existing deadlines. Wall-clock timestamps (or storing
-  the epoch) are needed for correct cross-restart TTLs.
-* The reaper only runs while the process is alive. A crash leaves RESERVED rows
-  behind until the next boot reaps them via `LoadFromStore` + `ReaperTick`.
+Tests and measurements:
 
-**Allocation semantics**
+```bash
+docker compose up -d --wait db
+export ZONEGRAPH_TEST_POSTGRES=postgres://zonegraph:zonegraph@127.0.0.1:55432/zonegraph
+ctest --test-dir build -LE bench
 
-* Even when the chosen path refills more than once, the allocator reserves a
-  single charge slot (at the first refill zone). A production system would
-  either reserve every refill stop or model charge bays as a queue with arrival
-  times.
-* Vehicle selection is "lowest free id": deterministic and easy to test, but not
-  load-aware.
-* `Zone.capacity` gates incoming edges as a static `> 0` test. There is no
-  runtime occupancy accounting, so a popular zone can be oversubscribed.
+docker build -t zonegraph . && tools/load_test.py           # results/load
+tools/bench_stores.sh                                       # results/stores
+tools/city.sh                                               # results/city and the map
+```
 
-**Geometry and data**
+[proto/zonegraph.proto](proto/zonegraph.proto) is the API, [docs/design.md](docs/design.md) explains the graph, the
+route search and the reservation rules.
 
-* Point-in-polygon and segment intersection are planar in (lon, lat). That is
-  accurate for city-scale no-fly volumes, not for continent-scale ones, and
-  antimeridian-crossing radius queries are not handled.
-* The PostgreSQL/PostGIS store is compile-verified only: libpq was present so
-  the code builds and its failure paths are tested, but no live server was
-  available, so `ST_DWithin`/GiST behaviour is untested.
-  `tests/postgres_store_test.cc` covers connection failure only.
-* The benchmark uses a synthetic uniform network. Real zone distributions are
-  clustered, which changes both edge counts and query cost.
+## Limitations
 
-**Operations**
+- A mission reserves one charging slot, at its first refill, even when the route has several.
+- Zone changes go to one server's memory. A second server on the same database would not see them until it restarts.
+- Missions are kept in memory or SQLite, also when zones are in PostgreSQL.
+- `capacity` only closes a zone when it is 0. The number of drones at a zone is not counted.
+- No-fly checks treat the map as flat, which is fine for a city but not across a continent or the date line.
+- The server has no sign-in and no encryption, so it belongs on a private network.
 
-* The gRPC server is plaintext with no authentication, authorisation, rate
-  limiting or TLS.
-* Metrics are in-process counters exposed by `GetStats`; there is no exporter.
+## What I learned
 
-**Next steps**, roughly in priority order:
+- Code that was never run against the real thing is a guess. The PostgreSQL store compiled and had tests, but it cut
+  coordinates to six decimals and measured distances on a different Earth than the router did.
+- A passing concurrency test only covers what it runs in parallel. Mine stressed the allocator, and the crash was in the
+  graph next to it.
+- Before looking for a faster lock, look at what happens inside it. Moving the route search out and making it aim at the
+  goal gained far more than any database setting.
+- A spatial index doesn't make a database fast by itself. PostgreSQL ran the radius query in 0.05 ms and then spent 0.5 ms
+  planning it again on every call. Preparing each statement once made it eight times faster at 100,000 zones.
 
-1. Wall-clock deadlines plus a boot-time reap pass, so TTLs survive restarts.
-2. Reader/writer protection for `TopologyGraph` and a snapshot-swap query path.
-3. Reserve every refill stop on a path, and model charge bays as a queue.
-4. PostGIS integration tests against a containerised PostgreSQL in CI.
-5. Streaming mission updates (`SubscribeMission`) and an OpenTelemetry exporter.
-6. Replace the uniform grid edge builder with a static geospatial index for
-   very large, unevenly distributed networks.
+## Data
 
+Map data © OpenStreetMap contributors, under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+See [data/berlin](data/berlin/README.md).

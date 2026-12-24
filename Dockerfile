@@ -1,8 +1,4 @@
 # Multi-stage build for zonegraph_server.
-#
-# NOTE: Docker is not available in the environment this project was developed
-# in (no daemon), so this file has NOT been built or run. See README.md
-# "Docker" for the exact situation.
 
 # ---------------------------------------------------------------------------
 # Builder
@@ -18,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates \
       pkg-config \
       libsqlite3-dev \
+      libpq-dev \
       libgrpc++-dev \
       protobuf-compiler-grpc \
       libprotobuf-dev \
@@ -27,6 +24,7 @@ WORKDIR /src
 COPY . .
 
 RUN cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DZONEGRAPH_BUILD_TESTS=OFF \
  && cmake --build build -j"$(nproc)"
 
 # Collect the runtime shared libraries so the final image needs no toolchain.
@@ -51,6 +49,10 @@ COPY --from=builder /opt/zonegraph/lib /opt/zonegraph/lib
 COPY --from=builder /src/build/zonegraph_server /usr/local/bin/zonegraph_server
 
 ENV LD_LIBRARY_PATH=/opt/zonegraph/lib
+
+RUN useradd --system zonegraph && install -d -o zonegraph /data
+USER zonegraph
+VOLUME /data
 
 EXPOSE 50051
 ENTRYPOINT ["/usr/local/bin/zonegraph_server"]

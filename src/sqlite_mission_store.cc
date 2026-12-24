@@ -114,6 +114,8 @@ StatusOr<std::unique_ptr<SqliteMissionStore>> SqliteMissionStore::Open(
                             "': " + message);
   }
   sqlite3_busy_timeout(db, 5000);
+  // One flush to disk per commit instead of several. Still safe on power loss.
+  Exec(db, "PRAGMA journal_mode=WAL");
   std::unique_ptr<SqliteMissionStore> store(new SqliteMissionStore(db));
   const Status migrated = store->Migrate();
   if (!migrated.ok())
@@ -158,6 +160,16 @@ Status SqliteMissionStore::Migrate() {
   if (Exec(db_, kDdl) != SQLITE_OK) {
     return SqliteStatus(db_, "mission schema migration failed");
   }
+  // Databases from before this column existed get it here.
+  Stmt column(db_,
+              "SELECT 1 FROM pragma_table_info('missions') "
+              "WHERE name = 'path_charge_zone_ids'");
+  if (!column.Row() &&
+      Exec(db_,
+           "ALTER TABLE missions ADD COLUMN path_charge_zone_ids TEXT NOT "
+           "NULL DEFAULT ''") != SQLITE_OK) {
+    return SqliteStatus(db_, "mission schema migration failed");
+  }
   return Status::Ok();
 }
 
@@ -188,8 +200,8 @@ Status SqliteMissionStore::PutMission(const MissionRecord& record) {
       "INSERT INTO missions(id, idempotency_key, state, vehicle_id, "
       "charge_zone_id, from_zone_id, to_zone_id, vehicle_range_m, "
       "path_zone_ids, path_distance_m, path_charge_stops, deadline_ms, "
-      "updated_at_ms, vehicle_held, charge_slot_held) "
-      "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+      "updated_at_ms, vehicle_held, charge_slot_held, path_charge_zone_ids) "
+      "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
       "ON CONFLICT(id) DO UPDATE SET idempotency_key=excluded.idempotency_key,"
       " state=excluded.state, vehicle_id=excluded.vehicle_id,"
       " charge_zone_id=excluded.charge_zone_id, "
@@ -202,7 +214,8 @@ Status SqliteMissionStore::PutMission(const MissionRecord& record) {
       "deadline_ms=excluded.deadline_ms,"
       " updated_at_ms=excluded.updated_at_ms, "
       "vehicle_held=excluded.vehicle_held,"
-      " charge_slot_held=excluded.charge_slot_held");
+      " charge_slot_held=excluded.charge_slot_held,"
+      " path_charge_zone_ids=excluded.path_charge_zone_ids");
   if (!stmt.valid())
     return SqliteStatus(db_, "put mission prepare failed");
   stmt.BindText(1, record.id)
@@ -219,7 +232,8 @@ Status SqliteMissionStore::PutMission(const MissionRecord& record) {
       .BindInt64(12, record.deadline_ms)
       .BindInt64(13, record.updated_at_ms)
       .BindInt(14, record.vehicle_held ? 1 : 0)
-      .BindInt(15, record.charge_slot_held ? 1 : 0);
+      .BindInt(15, record.charge_slot_held ? 1 : 0)
+      .BindText(16, EncodeIds(record.path_charge_zone_ids));
   return stmt.Done();
 }
 
@@ -242,6 +256,7 @@ MissionRecord ReadMission(Stmt& stmt) {
   record.updated_at_ms = stmt.Int64(12);
   record.vehicle_held = stmt.Int(13) != 0;
   record.charge_slot_held = stmt.Int(14) != 0;
+  record.path_charge_zone_ids = DecodeIds(stmt.Text(15));
   return record;
 }
 
@@ -249,7 +264,7 @@ const char* kMissionColumns =
     "id, idempotency_key, state, vehicle_id, charge_zone_id, from_zone_id, "
     "to_zone_id, vehicle_range_m, path_zone_ids, path_distance_m, "
     "path_charge_stops, deadline_ms, updated_at_ms, vehicle_held, "
-    "charge_slot_held";
+    "charge_slot_held, path_charge_zone_ids";
 
 }  // namespace
 

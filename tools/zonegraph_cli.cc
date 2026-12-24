@@ -1,7 +1,7 @@
 // Copyright 2026 ZoneGraph Authors
 //
-// zonegraph_cli: a tiny gRPC client used for the end-to-end worked example in
-// the README and by tools/run_results.sh.
+// zonegraph_cli: a small gRPC client. "--command demo" runs one mission from
+// start to finish.
 
 #include <grpcpp/grpcpp.h>
 

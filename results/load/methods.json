@@ -1,0 +1,729 @@
+{
+ "environment": {
+  "docker": "29.8.2",
+  "cpus": 8,
+  "architecture": "aarch64",
+  "ghz": "zonegraph-ghz:0.121.0",
+  "postgis": "imresamu/postgis:16-3.5",
+  "zones": 1000
+ },
+ "rounds": 3,
+ "seconds_per_cell": 3,
+ "results": [
+  {
+   "store": "memory",
+   "method": "CreateZone",
+   "concurrency": 8,
+   "rps": 7874.39,
+   "p50_ms": 0.689,
+   "p99_ms": 3.205,
+   "calls": 1000,
+   "rps_range": [
+    7374.3,
+    11140.3
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetZone",
+   "concurrency": 1,
+   "rps": 9886.298,
+   "p50_ms": 0.063,
+   "p99_ms": 0.155,
+   "calls": 29660,
+   "rps_range": [
+    9382.8,
+    10109.5
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetZone",
+   "concurrency": 8,
+   "rps": 27204.873,
+   "p50_ms": 0.18,
+   "p99_ms": 0.683,
+   "calls": 81599,
+   "rps_range": [
+    25585.1,
+    36405.7
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetZone",
+   "concurrency": 32,
+   "rps": 37227.048,
+   "p50_ms": 0.515,
+   "p99_ms": 2.128,
+   "calls": 111678,
+   "rps_range": [
+    33985.7,
+    49696.8
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetZone",
+   "concurrency": 128,
+   "rps": 37358.366,
+   "p50_ms": 1.932,
+   "p99_ms": 7.691,
+   "calls": 112110,
+   "rps_range": [
+    36014.3,
+    51520.4
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "ListZones",
+   "concurrency": 1,
+   "rps": 6416.416,
+   "p50_ms": 0.116,
+   "p99_ms": 0.185,
+   "calls": 19250,
+   "rps_range": [
+    6117.4,
+    6500.0
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "ListZones",
+   "concurrency": 8,
+   "rps": 21287.476,
+   "p50_ms": 0.27,
+   "p99_ms": 0.877,
+   "calls": 63853,
+   "rps_range": [
+    17755.8,
+    24038.9
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "ListZones",
+   "concurrency": 32,
+   "rps": 21400.554,
+   "p50_ms": 1.141,
+   "p99_ms": 4.956,
+   "calls": 64210,
+   "rps_range": [
+    18726.5,
+    25494.5
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "ListZones",
+   "concurrency": 128,
+   "rps": 22223.417,
+   "p50_ms": 4.656,
+   "p99_ms": 20.091,
+   "calls": 66805,
+   "rps_range": [
+    19249.0,
+    25700.8
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "RequestMission",
+   "concurrency": 1,
+   "rps": 3374.524,
+   "p50_ms": 0.206,
+   "p99_ms": 0.867,
+   "calls": 10124,
+   "rps_range": [
+    3311.7,
+    3381.7
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "RequestMission",
+   "concurrency": 8,
+   "rps": 10146.801,
+   "p50_ms": 0.572,
+   "p99_ms": 3.188,
+   "calls": 30448,
+   "rps_range": [
+    8499.6,
+    10671.4
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "RequestMission",
+   "concurrency": 32,
+   "rps": 9810.108,
+   "p50_ms": 2.718,
+   "p99_ms": 11.223,
+   "calls": 29438,
+   "rps_range": [
+    9192.4,
+    12214.2
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "RequestMission",
+   "concurrency": 128,
+   "rps": 9296.995,
+   "p50_ms": 11.97,
+   "p99_ms": 50.244,
+   "calls": 28014,
+   "rps_range": [
+    8710.7,
+    11231.8
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetPath",
+   "concurrency": 1,
+   "rps": 3537.458,
+   "p50_ms": 0.202,
+   "p99_ms": 0.887,
+   "calls": 10612,
+   "rps_range": [
+    3499.3,
+    3608.9
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetPath",
+   "concurrency": 8,
+   "rps": 10629.615,
+   "p50_ms": 0.603,
+   "p99_ms": 2.555,
+   "calls": 31890,
+   "rps_range": [
+    8698.5,
+    11572.6
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetPath",
+   "concurrency": 32,
+   "rps": 10366.276,
+   "p50_ms": 2.793,
+   "p99_ms": 7.717,
+   "calls": 31130,
+   "rps_range": [
+    9949.3,
+    12419.3
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetPath",
+   "concurrency": 128,
+   "rps": 10134.331,
+   "p50_ms": 11.921,
+   "p99_ms": 27.226,
+   "calls": 30481,
+   "rps_range": [
+    9378.4,
+    11822.6
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetTopologySummary",
+   "concurrency": 1,
+   "rps": 436.417,
+   "p50_ms": 2.194,
+   "p99_ms": 3.227,
+   "calls": 1310,
+   "rps_range": [
+    429.0,
+    441.2
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetTopologySummary",
+   "concurrency": 8,
+   "rps": 1157.862,
+   "p50_ms": 6.017,
+   "p99_ms": 15.062,
+   "calls": 3477,
+   "rps_range": [
+    1015.5,
+    1165.9
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetTopologySummary",
+   "concurrency": 32,
+   "rps": 975.879,
+   "p50_ms": 32.248,
+   "p99_ms": 61.585,
+   "calls": 2944,
+   "rps_range": [
+    889.6,
+    1107.3
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetTopologySummary",
+   "concurrency": 128,
+   "rps": 1076.296,
+   "p50_ms": 115.966,
+   "p99_ms": 226.403,
+   "calls": 3316,
+   "rps_range": [
+    978.0,
+    1174.7
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetMission",
+   "concurrency": 1,
+   "rps": 9266.228,
+   "p50_ms": 0.067,
+   "p99_ms": 0.145,
+   "calls": 27799,
+   "rps_range": [
+    9258.1,
+    9353.9
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetMission",
+   "concurrency": 8,
+   "rps": 27718.824,
+   "p50_ms": 0.174,
+   "p99_ms": 0.662,
+   "calls": 83137,
+   "rps_range": [
+    24410.7,
+    32135.3
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetMission",
+   "concurrency": 32,
+   "rps": 36584.247,
+   "p50_ms": 0.519,
+   "p99_ms": 2.124,
+   "calls": 109744,
+   "rps_range": [
+    26684.9,
+    42454.6
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetMission",
+   "concurrency": 128,
+   "rps": 38732.209,
+   "p50_ms": 1.861,
+   "p99_ms": 7.74,
+   "calls": 116255,
+   "rps_range": [
+    30512.7,
+    44722.3
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetStats",
+   "concurrency": 1,
+   "rps": 9337.993,
+   "p50_ms": 0.066,
+   "p99_ms": 0.159,
+   "calls": 28015,
+   "rps_range": [
+    9272.5,
+    9405.7
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetStats",
+   "concurrency": 8,
+   "rps": 30059.316,
+   "p50_ms": 0.161,
+   "p99_ms": 0.58,
+   "calls": 90171,
+   "rps_range": [
+    25294.5,
+    33816.8
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetStats",
+   "concurrency": 32,
+   "rps": 38949.752,
+   "p50_ms": 0.488,
+   "p99_ms": 2.04,
+   "calls": 116817,
+   "rps_range": [
+    36542.7,
+    45943.8
+   ]
+  },
+  {
+   "store": "memory",
+   "method": "GetStats",
+   "concurrency": 128,
+   "rps": 42118.21,
+   "p50_ms": 1.792,
+   "p99_ms": 7.35,
+   "calls": 126442,
+   "rps_range": [
+    38869.7,
+    48282.8
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "CreateZone",
+   "concurrency": 8,
+   "rps": 4216.954,
+   "p50_ms": 1.678,
+   "p99_ms": 5.198,
+   "calls": 1000,
+   "rps_range": [
+    3823.5,
+    4638.4
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "GetZone",
+   "concurrency": 1,
+   "rps": 9567.987,
+   "p50_ms": 0.068,
+   "p99_ms": 0.123,
+   "calls": 28704,
+   "rps_range": [
+    9447.1,
+    9740.7
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "GetZone",
+   "concurrency": 8,
+   "rps": 28799.392,
+   "p50_ms": 0.176,
+   "p99_ms": 0.656,
+   "calls": 86388,
+   "rps_range": [
+    26895.9,
+    33052.8
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "GetZone",
+   "concurrency": 32,
+   "rps": 33363.793,
+   "p50_ms": 0.608,
+   "p99_ms": 2.797,
+   "calls": 100106,
+   "rps_range": [
+    33036.8,
+    39811.4
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "GetZone",
+   "concurrency": 128,
+   "rps": 35019.429,
+   "p50_ms": 2.139,
+   "p99_ms": 13.424,
+   "calls": 105247,
+   "rps_range": [
+    34941.7,
+    39749.6
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "ListZones",
+   "concurrency": 1,
+   "rps": 6247.787,
+   "p50_ms": 0.119,
+   "p99_ms": 0.191,
+   "calls": 18744,
+   "rps_range": [
+    6246.7,
+    6293.2
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "ListZones",
+   "concurrency": 8,
+   "rps": 18145.453,
+   "p50_ms": 0.322,
+   "p99_ms": 1.144,
+   "calls": 54433,
+   "rps_range": [
+    17239.2,
+    20592.5
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "ListZones",
+   "concurrency": 32,
+   "rps": 18487.92,
+   "p50_ms": 1.471,
+   "p99_ms": 6.454,
+   "calls": 55455,
+   "rps_range": [
+    18106.1,
+    20661.7
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "ListZones",
+   "concurrency": 128,
+   "rps": 18086.673,
+   "p50_ms": 6.072,
+   "p99_ms": 26.068,
+   "calls": 54373,
+   "rps_range": [
+    17984.0,
+    20432.8
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "RequestMission",
+   "concurrency": 1,
+   "rps": 2489.171,
+   "p50_ms": 0.297,
+   "p99_ms": 1.508,
+   "calls": 7470,
+   "rps_range": [
+    2473.9,
+    2525.2
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "RequestMission",
+   "concurrency": 8,
+   "rps": 4582.605,
+   "p50_ms": 1.474,
+   "p99_ms": 5.648,
+   "calls": 13751,
+   "rps_range": [
+    4449.7,
+    4914.6
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "RequestMission",
+   "concurrency": 32,
+   "rps": 3976.735,
+   "p50_ms": 7.245,
+   "p99_ms": 19.81,
+   "calls": 11947,
+   "rps_range": [
+    3898.3,
+    4451.3
+   ]
+  },
+  {
+   "store": "sqlite",
+   "method": "RequestMission",
+   "concurrency": 128,
+   "rps": 3953.232,
+   "p50_ms": 32.294,
+   "p99_ms": 82.278,
+   "calls": 11949,
+   "rps_range": [
+    3829.1,
+    4269.0
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "CreateZone",
+   "concurrency": 8,
+   "rps": 4127.259,
+   "p50_ms": 1.631,
+   "p99_ms": 7.908,
+   "calls": 1000,
+   "rps_range": [
+    3992.5,
+    4304.5
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "GetZone",
+   "concurrency": 1,
+   "rps": 6896.402,
+   "p50_ms": 0.109,
+   "p99_ms": 0.179,
+   "calls": 20690,
+   "rps_range": [
+    6817.9,
+    6911.9
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "GetZone",
+   "concurrency": 8,
+   "rps": 14953.595,
+   "p50_ms": 0.431,
+   "p99_ms": 1.601,
+   "calls": 44862,
+   "rps_range": [
+    11852.5,
+    16958.3
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "GetZone",
+   "concurrency": 32,
+   "rps": 12973.381,
+   "p50_ms": 2.273,
+   "p99_ms": 7.52,
+   "calls": 38950,
+   "rps_range": [
+    11969.7,
+    16970.5
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "GetZone",
+   "concurrency": 128,
+   "rps": 12934.242,
+   "p50_ms": 9.555,
+   "p99_ms": 29.102,
+   "calls": 38911,
+   "rps_range": [
+    11984.2,
+    15881.5
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "ListZones",
+   "concurrency": 1,
+   "rps": 4457.619,
+   "p50_ms": 0.179,
+   "p99_ms": 0.373,
+   "calls": 13370,
+   "rps_range": [
+    4439.0,
+    4464.4
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "ListZones",
+   "concurrency": 8,
+   "rps": 9780.643,
+   "p50_ms": 0.756,
+   "p99_ms": 1.666,
+   "calls": 29342,
+   "rps_range": [
+    7905.7,
+    9966.2
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "ListZones",
+   "concurrency": 32,
+   "rps": 9061.462,
+   "p50_ms": 3.352,
+   "p99_ms": 8.225,
+   "calls": 27205,
+   "rps_range": [
+    8113.7,
+    9081.4
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "ListZones",
+   "concurrency": 128,
+   "rps": 8887.746,
+   "p50_ms": 13.675,
+   "p99_ms": 33.327,
+   "calls": 26774,
+   "rps_range": [
+    7868.6,
+    8911.4
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "RequestMission",
+   "concurrency": 1,
+   "rps": 2522.564,
+   "p50_ms": 0.293,
+   "p99_ms": 1.489,
+   "calls": 7568,
+   "rps_range": [
+    2309.8,
+    2572.7
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "RequestMission",
+   "concurrency": 8,
+   "rps": 4295.788,
+   "p50_ms": 1.594,
+   "p99_ms": 5.844,
+   "calls": 12885,
+   "rps_range": [
+    3742.2,
+    4585.3
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "RequestMission",
+   "concurrency": 32,
+   "rps": 3803.949,
+   "p50_ms": 7.518,
+   "p99_ms": 23.89,
+   "calls": 11433,
+   "rps_range": [
+    3540.0,
+    4008.8
+   ]
+  },
+  {
+   "store": "postgres",
+   "method": "RequestMission",
+   "concurrency": 128,
+   "rps": 3711.664,
+   "p50_ms": 34.42,
+   "p99_ms": 82.985,
+   "calls": 11241,
+   "rps_range": [
+    3407.3,
+    3981.4
+   ]
+  }
+ ]
+}

@@ -6,6 +6,8 @@
 #ifndef ZONEGRAPH_GRPC_SERVICE_H_
 #define ZONEGRAPH_GRPC_SERVICE_H_
 
+#include <mutex>
+
 #include "zonegraph.grpc.pb.h"
 
 #include "zonegraph/mission.h"
@@ -48,6 +50,8 @@ class ZoneServiceGrpc final : public v1::ZoneService::Service {
 
  private:
   ServiceContext context_;
+  // Changes take turns, so the store and the graph see them in the same order.
+  std::mutex write_mutex_;
 };
 
 class TopologyServiceGrpc final : public v1::TopologyService::Service {
